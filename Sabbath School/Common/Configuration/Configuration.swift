@@ -33,7 +33,6 @@ import Nuke
 
 class Configuration: NSObject {
     static var window: UIWindow?
-    private static var screenSizeMonitor = ScreenSizeMonitor()
     private static var themeManager = ThemeManager()
     
     static func configureUI() {

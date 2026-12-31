@@ -701,8 +701,8 @@ struct AppStyle {
                 return 10.0
             }
             
-            static func horizontalPaddingHeader(_ width: CGFloat = UIScreen.main.bounds.width, _ isHiddenSegment: Bool = false) -> CGFloat {
-                return Helper.isPad && !isHiddenSegment ? (width * 0.10) + 20.0 : 20.0
+            static func horizontalPaddingHeader(_ width: CGFloat, _ isHiddenSegment: Bool = false) -> CGFloat {
+                return horizontalPaddingContent(width, isHiddenSegment) + 20.0
             }
             
             static func verticalPaddingHeader() -> CGFloat {
@@ -713,8 +713,11 @@ struct AppStyle {
                 return 20.0
             }
             
-            static func horizontalPaddingContent(_ width: CGFloat = UIScreen.main.bounds.width, _ isHiddenSegment: Bool = false) -> CGFloat {
-                return Helper.isPad && !isHiddenSegment ? width * 0.10 : 0.0
+            static func horizontalPaddingContent(_ width: CGFloat, _ isHiddenSegment: Bool = false) -> CGFloat {
+                guard !isHiddenSegment else { return 0 }
+                if Helper.isPad { return width * 0.10 }
+                // Ease into the existing tablet margins as the reading area widens.
+                return min(width * 0.10, max(0, (width - 600) / 2))
             }
             
             static var betweenBlocks: CGFloat {
@@ -730,8 +733,8 @@ struct AppStyle {
                 return hasCover ? 0.5 : 0.2
             }
             
-            static func height (_ hasCover: Bool = true, _ segmentType: SegmentType = .block) -> CGFloat {
-                return UIScreen.main.bounds.height * AppStyle.Segment.Cover.percentageOfScreen(hasCover)
+            static func height(in size: CGSize, hasCover: Bool = true) -> CGFloat {
+                return size.height * percentageOfScreen(hasCover)
             }
         }
         

@@ -175,21 +175,18 @@ struct SegmentViewImageStory: StyledBlock, View {
     
     @State private var offset: CGFloat = 0
     @State private var totalOffset: CGFloat = 0
-    @State private var imageOffset: CGFloat = 0
     @State private var totalOffsets: [Int: CGFloat] = [:]
-    @State private var imageSizeWidth: CGFloat = 0
-    @State private var defaultOffset: CGFloat = 0
     
     @State private var selection: Int = 0
     @State private var alignment: TextAlignment = .leading
     
     @StateObject private var imageLoader = ImageLoader()
     
-    init (block: StorySlide, defaultStyles: Style) {
+    init (block: StorySlide, defaultStyles: Style, width: CGFloat) {
         self.block = block
         self.defaultStyles = defaultStyles
         
-        _chunks = State(initialValue: AttributedString.splitAttributedString(NSAttributedString(Styler.getStyledText(block.markdown, defaultStyles, StoryStyleTemplate(), AnyBlock(block))), width: getAppVisibleSize().width - 40))
+        _chunks = State(initialValue: AttributedString.splitAttributedString(NSAttributedString(Styler.getStyledText(block.markdown, defaultStyles, StoryStyleTemplate(), AnyBlock(block))), width: max(1, width - 40)))
         
         _alignment = State(initialValue: Styler.getTextAlignment(defaultStyles, BlockStyleTemplate(), AnyBlock(block)))
     }
@@ -225,8 +222,6 @@ struct SegmentViewImageStory: StyledBlock, View {
     
                     let offsetVal: CGFloat = totalOffsets.values.filter { $0 < 0 }.reduce(0, +)
                     totalOffset = offsetVal < (-1 * (CGFloat(chunks.count - 1)) * screenSizeMonitor.screenSize.width) ? totalOffset : offsetVal
-    
-                    imageOffset = totalOffset / (CGFloat(chunks.count-1)*screenSizeMonitor.screenSize.width / (imageSizeWidth-screenSizeMonitor.screenSize.width)) + defaultOffset
                 }
                 .frame(alignment: block.alignment == .top ? .top : .bottom)
                 .frame(width: screenSizeMonitor.screenSize.width)
@@ -236,15 +231,16 @@ struct SegmentViewImageStory: StyledBlock, View {
             ZStack (alignment: block.alignment == .top ? .top : .bottom) {
                 VStack {
                     if let image = imageLoader.image {
+                        let size = screenSizeMonitor.screenSize
+                        let overflow = max(0, image.size.width / image.size.height * size.height - size.width)
+                        let distance = CGFloat(chunks.count - 1) * size.width
+                        let progress = distance > 0 ? min(1, max(0, -totalOffset / distance)) : 0
                         Image(uiImage: image)
                             .resizable()
                             .aspectRatio(contentMode: .fill)
                             .frame(width: screenSizeMonitor.screenSize.width, height: screenSizeMonitor.screenSize.height, alignment: chunks.count == 1 ? .center : .leading)
-                            .offset(x: imageOffset <= 0 ? imageOffset : 0, y: 0)
+                            .offset(x: -progress * overflow)
                             .edgesIgnoringSafeArea(.top)
-                            .onAppear {
-                                imageSizeWidth = (image.size.width / image.size.height) * screenSizeMonitor.screenSize.height
-                            }
                     } else {
                         ProgressView()
                             .onAppear {
@@ -264,7 +260,10 @@ struct SegmentViewImageStory: StyledBlock, View {
             .frame(width: screenSizeMonitor.screenSize.width, height: screenSizeMonitor.screenSize.height)
         }
         .onChange(of: screenSizeMonitor.screenSize.width) { newValue in
-            chunks = AttributedString.splitAttributedString(NSAttributedString(attributedString), width: newValue - 40)
+            chunks = AttributedString.splitAttributedString(NSAttributedString(attributedString), width: max(1, newValue - 40))
+            selection = min(selection, max(0, chunks.count - 1))
+            totalOffsets.removeAll()
+            totalOffset = -CGFloat(selection) * newValue
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
         .frame(width: screenSizeMonitor.screenSize.width)
@@ -287,7 +286,7 @@ struct SegmentViewStory: View {
         TabView(selection: $selection) {
             if let story = segment.blocks?.first?.asType(Story.self) {
                 ForEach(Array(story.items.enumerated()), id: \.offset) { index, storySlide in
-                    SegmentViewImageStory(block: storySlide, defaultStyles: defaultStyles).tag(index)
+                    SegmentViewImageStory(block: storySlide, defaultStyles: defaultStyles, width: screenSizeMonitor.screenSize.width).tag(index)
                         .environmentObject(screenSizeMonitor)
                 }
             }

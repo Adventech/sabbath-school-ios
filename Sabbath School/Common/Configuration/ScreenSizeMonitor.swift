@@ -20,38 +20,30 @@
  * THE SOFTWARE.
  */
 
-import Foundation
-import Combine
 import SwiftUI
 
-func getAppVisibleSize() -> CGSize {
-    guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-          let window = windowScene.windows.first else {
-        return UIScreen.main.bounds.size
+final class ScreenSizeMonitor: ObservableObject {
+    @Published private(set) var screenSize = UIScreen.main.bounds.size
+
+    func updateAppSize(_ size: CGSize) {
+        guard size.width > 0, size.height > 0, size != screenSize else { return }
+        screenSize = size
     }
-    return window.bounds.size
 }
 
-class ScreenSizeMonitor: ObservableObject {
-    @Published var screenSize: CGSize = UIScreen.main.bounds.size
-    
-    private var cancellables = Set<AnyCancellable>()
-    
-    init() {
-        NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)
-            .sink { [weak self] _ in
-                self?.updateAppSize()
+// Each window owns its measurements. Keyboard presentation must not resize covers.
+struct WindowSizeModifier: ViewModifier {
+    @StateObject private var monitor = ScreenSizeMonitor()
+
+    func body(content: Content) -> some View {
+        content
+            .environmentObject(monitor)
+            .background {
+                Color.clear
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                        monitor.updateAppSize(size)
+                    }
+                    .ignoresSafeArea(.all, edges: .vertical)
             }
-            .store(in: &cancellables)
-    }
-    
-    func updateAppSize() {
-        DispatchQueue.main.async {
-            self.screenSize = getAppVisibleSize()
-        }
-    }
-    
-    deinit {
-        cancellables.forEach { $0.cancel() }
     }
 }

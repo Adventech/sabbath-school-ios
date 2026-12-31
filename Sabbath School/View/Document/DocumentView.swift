@@ -33,6 +33,7 @@ struct DocumentView: View {
     @State var showThemeAux = false
     @State var showVideoAux = false
     @State var showAudioAux = false
+    @State private var controlFrame: CGRect?
     
     @StateObject var resourceViewModel: ResourceViewModel = ResourceViewModel()
     @StateObject var viewModel: DocumentViewModel = DocumentViewModel()
@@ -92,6 +93,58 @@ struct DocumentView: View {
         )
     }
     
+    private var floatingControls: some View {
+        let available = controlFrame?.width ?? screenSizeMonitor.screenSize.width
+        let margin = AppStyle.Segment.Spacing.horizontalPaddingHeader(available)
+        let width = max(0, available - 2 * margin)
+
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack {
+                miniPlayerView(width: width)
+                miniHiddenSegment(width: width)
+            }
+            .padding(.vertical, 20)
+            .padding(.horizontal, margin)
+        }
+        .frame(width: available)
+        .padding(.leading, controlFrame?.minX ?? 0)
+        .offset(y: controlFrame?.minY ?? 0)
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGRect.self) { proxy in
+            let bounds = CGRect(origin: .zero, size: proxy.size)
+            #if compiler(>=6.4)
+            if #available(iOS 27.1, *) {
+                let regions = proxy.reservedRegions(kind: .division) + proxy.reservedRegions(kind: .occlusion)
+                return Self.controlsFrame(in: bounds, avoiding: regions.map(\.frame))
+            }
+            #endif
+            return bounds
+        } action: { frame in
+            controlFrame = frame
+        }
+    }
+
+    // Move above a horizontal fold, then keep controls in the widest clear span.
+    private static func controlsFrame(in bounds: CGRect, avoiding regions: [CGRect]) -> CGRect {
+        var row = bounds
+        for region in regions.sorted(by: { $0.minY > $1.minY }) where
+            region.minX <= bounds.minX && region.maxX >= bounds.maxX && row.intersects(region) {
+            row.origin.y = region.minY - row.height
+        }
+
+        let obstacles = regions.map { row.intersection($0) }
+            .filter { !$0.isEmpty }.sorted { $0.minX < $1.minX }
+        var start = row.minX
+        var best = CGRect.zero
+        for obstacle in obstacles + [CGRect(x: row.maxX, y: row.minY, width: 0, height: row.height)] {
+            if obstacle.minX - start > best.width {
+                best = CGRect(x: start, y: row.minY, width: obstacle.minX - start, height: row.height)
+            }
+            start = max(start, obstacle.maxX)
+        }
+        return best.isEmpty ? row : best
+    }
+
     var body: some View {
         Group {
             if resourceViewModel.fontsDownloaded {
@@ -106,17 +159,8 @@ struct DocumentView: View {
                                 })
                         }
                         
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack {
-                                miniPlayerView()
-                                
-                                miniHiddenSegment()
-                            }
-                            .padding(.vertical, 20)
-                            .padding(.horizontal, AppStyle.Segment.Spacing.horizontalPaddingHeader(screenSizeMonitor.screenSize.width))
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.bottom, documentViewOperator.tabBarHeight)
+                        floatingControls
+                            .padding(.bottom, documentViewOperator.tabBarHeight)
                     }
                 }
             } else {

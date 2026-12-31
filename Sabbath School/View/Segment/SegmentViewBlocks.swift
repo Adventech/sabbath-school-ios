@@ -138,7 +138,7 @@ struct SegmentViewCover: View {
             ZStack (alignment: .bottom) {
                 ParallaxHeader(
                     coordinateSpace: CoordinateSpaces.scrollView,
-                    defaultHeight: AppStyle.Segment.Cover.height()
+                    defaultHeight: AppStyle.Segment.Cover.height(in: screenSizeMonitor.screenSize)
                 ) {
                     LazyImage(url: cover) { image in
                         image.image?.resizable().scaledToFill()
@@ -157,7 +157,7 @@ struct SegmentViewCover: View {
                         ]),
                         startPoint: .top,
                         endPoint: .bottom
-                    ).frame(height: AppStyle.Segment.Cover.height()/2.5)
+                    ).frame(height: AppStyle.Segment.Cover.height(in: screenSizeMonitor.screenSize)/2.5)
                     
                     SegmentHeader(segment.markdownTitle ?? segment.title,
                                   segment.date,
@@ -168,7 +168,7 @@ struct SegmentViewCover: View {
                                   isHiddenSegment)
                 }
             }
-            .frame(height: AppStyle.Segment.Cover.height())   
+            .frame(height: AppStyle.Segment.Cover.height(in: screenSizeMonitor.screenSize))
         }
         
         VStack {
@@ -180,7 +180,7 @@ struct SegmentViewCover: View {
                               segment.style ?? resource.style,
                               AppStyle.Segment.Spacing.verticalPaddingHeader(),
                               isHiddenSegment)
-                .padding(.top, hasCover || (hasCover && titleBelowCover) ? 20 : AppStyle.Segment.Cover.height(false))
+                .padding(.top, hasCover || (hasCover && titleBelowCover) ? 20 : AppStyle.Segment.Cover.height(in: screenSizeMonitor.screenSize, hasCover: false))
             }
         }
     }
@@ -421,7 +421,7 @@ struct SegmentViewBase<Content: View>: View {
     }
     
     func updateNavigationBar(_ scrollOffset: CGFloat, force: Bool = false) {
-        let multiplier = screenSizeMonitor.screenSize.height * AppStyle.Segment.Cover.percentageOfScreen(hasCover)
+        let multiplier = AppStyle.Segment.Cover.height(in: screenSizeMonitor.screenSize, hasCover: hasCover)
         let visibility = scrollOffset <= -1 * (multiplier - documentViewOperator.topSafeAreaInset - documentViewOperator.navigationBarHeight - documentViewOperator.chipsBarHeight)
         if visibility != documentViewOperator.shouldShowNavigationBar {
             

@@ -57,7 +57,6 @@ struct SabbathSchoolApp: App {
     @StateObject private var audioPlaybackV2 = AudioPlayback()
     @StateObject private var downloadManager = DownloadManager.shared
     
-    private var screenSizeMonitor = ScreenSizeMonitor()
     private var themeManager = ThemeManager()
     
     @StateObject private var resourceInfoViewModel: ResourceInfoViewModel = ResourceInfoViewModel()
@@ -196,7 +195,6 @@ struct SabbathSchoolApp: App {
             .id(languageManager.language?.code ?? "en")
             .environmentObject(accountManager)
             .environmentObject(languageManager)
-            .environmentObject(screenSizeMonitor)
             .environmentObject(themeManager)
             .environmentObject(audioPlaybackV2)
             .environmentObject(downloadManager)
@@ -219,11 +217,7 @@ struct SabbathSchoolApp: App {
                 }
             }
             .onContinueUserActivity(CSSearchableItemActionType, perform: loadItem)
-            .onGeometryChange(for: CGSize.self) { proxy in
-                proxy.size
-            } action: { newSize in
-                screenSizeMonitor.updateAppSize()
-            }
+            .modifier(WindowSizeModifier())
         }
     }
     

@@ -25,7 +25,7 @@ import SwiftAudioEx
 
 extension DocumentView {
     @ViewBuilder
-    func miniPlayerView () -> some View {
+    func miniPlayerView(width: CGFloat) -> some View {
         if let segment = viewModel.document?.segments?[documentViewOperator.activeTab] {
             if audioPlayback.shouldShowMiniPlayer() && (
                 segment.type != .story || (segment.type == .story && documentViewOperator.shouldShowNavigationBar)
@@ -71,7 +71,7 @@ extension DocumentView {
                     .frame(height: AppStyle.Audio.miniPlayerHeight)
                     .padding(.horizontal, AppStyle.Audio.miniPlayerContentPadding)
                     .background(.ultraThinMaterial)
-                    .frame(width: screenSizeMonitor.screenSize.width - AppStyle.Segment.Spacing.horizontalPaddingHeader(screenSizeMonitor.screenSize.width) * 2)
+                    .frame(width: width)
                     .cornerRadius(AppStyle.Audio.miniPlayerCornerRadius)
                     .shadow(color: Color.black.opacity(0.2), radius: 8, x: 0, y: 5)
                 }.buttonStyle(.plain)
