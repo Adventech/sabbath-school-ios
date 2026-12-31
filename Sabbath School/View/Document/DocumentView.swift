@@ -158,7 +158,8 @@ struct DocumentView: View {
                                     presentationMode.wrappedValue.dismiss()
                                 })
                         }
-                        
+                        .ignoresSafeArea(.container, edges: .horizontal)
+
                         floatingControls
                             .padding(.bottom, documentViewOperator.tabBarHeight)
                     }
@@ -205,6 +206,7 @@ struct DocumentView: View {
             .presentationDetents([.large])
         }
         .toolbar {
+            ToolbarItem(placement: .navigation) { btnBack }
             toolbarView()
         }
         .environmentObject(viewModel)
@@ -212,7 +214,6 @@ struct DocumentView: View {
         .toolbarBackground(documentViewOperator.shouldShowNavigationBar ? .visible : .hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
         .navigationBarHidden(false)
-        .navigationBarItems(leading: btnBack)
         .navigationBarTitleDisplayMode(.inline)
         .navigationTitle(documentViewOperator.navigationBarTitle)
         .toolbar {

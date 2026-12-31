@@ -70,6 +70,11 @@ struct ResourceView: View {
         case scrollView
     }
     
+    private var artworkExpansion: EdgeInsets {
+        let insets = screenSizeMonitor.horizontalInsets
+        return EdgeInsets(top: 0, leading: -insets.leading, bottom: 0, trailing: -insets.trailing)
+    }
+
     private var headerFrameWidth: CGFloat {
         AppStyle.Resource.Header.frameWidth(viewModel.resource?.covers.splash == nil, screenSizeMonitor.screenSize.width)
     }
@@ -133,17 +138,19 @@ struct ResourceView: View {
                                     Color(hex: resource.primaryColor).edgesIgnoringSafeArea(.top)
                                 }
                             }
-                            
+                            .padding(artworkExpansion)
+
                             if resource.covers.splash != nil {
                                 GradientBlurEffectView(
                                     style: .light,
-                                    width: screenSizeMonitor.screenSize.width,
+                                    width: screenSizeMonitor.artworkWidth,
                                     height: AppStyle.Resource.Splash.gradientBlurHeight
                                 )
                                 .frame(
-                                    width: screenSizeMonitor.screenSize.width,
+                                    width: screenSizeMonitor.artworkWidth,
                                     height: AppStyle.Resource.Splash.gradientBlurHeight
                                 )
+                                .padding(artworkExpansion)
                             }
                             
                             AdaptiveStack(
@@ -288,9 +295,9 @@ struct ResourceView: View {
                             }
                         }
                         
-                        .background(AppStyle.Base.backgroundColor)
-                        .offset(y: -10)
                         .frame(width: screenSizeMonitor.screenSize.width)
+                        .background { AppStyle.Base.backgroundColor.padding(artworkExpansion) }
+                        .offset(y: -10)
                         .background(GeometryReader { geometry -> Color in
                             DispatchQueue.main.async {
                                 scrollOffset = geometry.frame(in: .named(CoordinateSpaces.scrollView)).minY
@@ -304,11 +311,10 @@ struct ResourceView: View {
                     }
                     .coordinateSpace(name: CoordinateSpaces.scrollView)
                     .edgesIgnoringSafeArea(.top)
+                    .modifier(ArtworkScrollClipping(enabled: screenSizeMonitor.horizontalInsets != EdgeInsets()))
                     .onAppear {
                         UIApplication.shared.currentTabBarController()?.tabBar.isHidden = false
                     }
-                }.toolbar {
-                    toolbarView(resource: resource)
                 }
             }
             else {
@@ -317,7 +323,12 @@ struct ResourceView: View {
         }
         .navigationBarBackButtonHidden(true)
         .navigationBarHidden(false)
-        .navigationBarItems(leading: btnBack)
+        .toolbar {
+            ToolbarItem(placement: .navigation) { btnBack }
+            if let resource = viewModel.resource {
+                toolbarView(resource: resource)
+            }
+        }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(showNavigationBar ? .visible : .hidden, for: .navigationBar)
         .toolbarColorScheme(colorScheme == .dark ? .dark : (showNavigationBar ? .light : .dark), for: .navigationBar)
@@ -511,9 +522,11 @@ struct ResourceView: View {
     @ToolbarContentBuilder
     func toolbarView(resource: Resource) -> some ToolbarContent {
         if let shareOptions = resource.share, !(shareOptions.shareCTA == true) || showNavigationBar {
-            ToolbarItem(placement: .navigationBarTrailing) {
+            ToolbarItem(placement: .primaryAction) {
                 shareButton(resource: resource, shareOptions: shareOptions)
+                    .accessibilityLabel(Text("Share".localized()))
             }
+            .preferVerticalBar()
         }
     }
     
@@ -606,3 +619,30 @@ struct ResourceView_Previews: PreviewProvider {
     }
 }
 
+
+extension ToolbarContent {
+    @ToolbarContentBuilder
+    func preferVerticalBar() -> some ToolbarContent {
+        #if compiler(>=6.4)
+        if #available(iOS 27.1, *) {
+            self.axisBehavior(.verticalPreferred)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+}
+
+private struct ArtworkScrollClipping: ViewModifier {
+    let enabled: Bool
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 17, *) {
+            content.scrollClipDisabled(enabled)
+        } else {
+            content
+        }
+    }
+}

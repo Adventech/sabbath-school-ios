@@ -30,120 +30,133 @@ extension DocumentView {
         if let segment = viewModel.document?.segments?[documentViewOperator.activeTab],
            (segment.type == .block || segment.type == .pdf || segment.type == .video || (segment.type == .story) && documentViewOperator.shouldShowNavigationBar) {
             
-            ToolbarItem(placement: .navigationBarTrailing) {
-                HStack(spacing: 0) {
-                    if let audio = viewModel.audioAuxiliary, audio.count > 0 {
-                        Button {
-                            showAudioAux = true
-                        } label: {
-                            Image(systemName: "headphones")
-                                    .resizable()
-                                    .frame(width: 18, height: 18)
-                                    .padding(7)
-                                    .foregroundColor(resolvedForegroundColor())
-                        }
-                    }
-                    
-                    if viewModel.videoAuxiliary != nil {
-                        Button {
-                            showVideoAux = true
-                        } label: {
-                            Image(systemName: "play.tv")
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 20, height: 20)
-                                    .padding(4)
-                                    .foregroundColor(resolvedForegroundColor())
-                        }
-                    }
-                    
-                    if segment.type == .block || segment.type == .video {
-                        Menu {
-                            ForEach(menuItems, id:\.self) { menuItem in
-                                switch menuItem {
-                                case .share:
-                                    if let shareOptions = viewModel.document?.share, let document = viewModel.document {
-                                        if shareOptions.shareGroups.count == 1,
-                                           shareOptions.shareGroups.first?.type == .link,
-                                           let shareLink = shareOptions.shareGroups.first?.asType(ShareGroupLink.self),
-                                           shareLink.links.count == 1,
-                                           let shareURL = shareLink.links.first?.src
-                                        {
-                                            ShareLink(item: shareURL) {
-                                                Text(shareOptions.shareText)
-                                                Image(systemName: "square.and.arrow.up")
-                                            }
-                                            .buttonStyle(.plain)
-                                        } else {
-                                            Button(action: {
-                                                let shareManager = ShareDialogManager(shareOptions: shareOptions)
-                                                shareManager.showShareDialog(document: document)
-                                            }) {
-                                                HStack {
-                                                    Text(shareOptions.shareText)
-                                                    Image(systemName: "square.and.arrow.up")
-                                                }
-                                            }
-                                        }
-                                    }
-                                case .originalPDF:
-                                    if let pdfAuxiliary = viewModel.pdfAuxiliary,
-                                       pdfAuxiliary.count > 0 {
-                                        NavigationLink {
-                                            PDFAuxiliaryView(pdfs: viewModel.pdfAuxiliary ?? [])
-                                                .environmentObject(viewModel)
-                                        } label: {
-                                            HStack {
-                                                Text("Original PDF".localized())
-                                                Image(systemName: "doc.text")
-                                            }
-                                        }
-                                    }
-                                    
-                                case .readingOptions:
-                                    Button(action: {
-                                        self.showThemeAux = true
-                                    }) {
-                                        HStack {
-                                            Text("Reading Options".localized())
-                                            Image(systemName: "textformat")
-                                        }
+            ToolbarItemGroup(placement: .primaryAction) {
+                if #available(iOS 27.1, *) {
+                    readerActions(segment)
+                } else {
+                    legacyReaderActions(segment)
+                }
+            }
+            .preferVerticalBar()
+        }
+    }
+
+    @ViewBuilder private func readerActions(_ segment: Segment) -> some View {
+        if let audio = viewModel.audioAuxiliary, audio.count > 0 {
+            Button {
+                showAudioAux = true
+            } label: {
+                Image(systemName: "headphones")
+                        .resizable()
+                        .frame(width: 18, height: 18)
+                        .padding(7)
+                        .foregroundColor(resolvedForegroundColor())
+            }
+        }
+
+        if viewModel.videoAuxiliary != nil {
+            Button {
+                showVideoAux = true
+            } label: {
+                Image(systemName: "play.tv")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 20, height: 20)
+                        .padding(4)
+                        .foregroundColor(resolvedForegroundColor())
+            }
+        }
+
+        if segment.type == .block || segment.type == .video {
+            Menu {
+                ForEach(menuItems, id:\.self) { menuItem in
+                    switch menuItem {
+                    case .share:
+                        if let shareOptions = viewModel.document?.share, let document = viewModel.document {
+                            if shareOptions.shareGroups.count == 1,
+                               shareOptions.shareGroups.first?.type == .link,
+                               let shareLink = shareOptions.shareGroups.first?.asType(ShareGroupLink.self),
+                               shareLink.links.count == 1,
+                               let shareURL = shareLink.links.first?.src
+                            {
+                                ShareLink(item: shareURL) {
+                                    Text(shareOptions.shareText)
+                                    Image(systemName: "square.and.arrow.up")
+                                }
+                                .buttonStyle(.plain)
+                            } else {
+                                Button(action: {
+                                    let shareManager = ShareDialogManager(shareOptions: shareOptions)
+                                    shareManager.showShareDialog(document: document)
+                                }) {
+                                    HStack {
+                                        Text(shareOptions.shareText)
+                                        Image(systemName: "square.and.arrow.up")
                                     }
                                 }
                             }
-                        } label : {
-                            Image(systemName: "ellipsis")
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 17, height: 17)
-                                    .padding(7)
-                                    .id(documentViewOperator.shouldShowNavigationBar)
-                                    .foregroundColor(resolvedForegroundColor())
-                                    .transition(.opacity.animation(.easeInOut))
-                        }.alwaysPopover(isPresented: $showThemeAux) {
-                            ThemeAuxiliaryView().environmentObject(themeManager)
+                        }
+                    case .originalPDF:
+                        if let pdfAuxiliary = viewModel.pdfAuxiliary,
+                           pdfAuxiliary.count > 0 {
+                            NavigationLink {
+                                PDFAuxiliaryView(pdfs: viewModel.pdfAuxiliary ?? [])
+                                    .environmentObject(viewModel)
+                            } label: {
+                                HStack {
+                                    Text("Original PDF".localized())
+                                    Image(systemName: "doc.text")
+                                }
+                            }
+                        }
+
+                    case .readingOptions:
+                        Button(action: {
+                            self.showThemeAux = true
+                        }) {
+                            HStack {
+                                Text("Reading Options".localized())
+                                Image(systemName: "textformat")
+                            }
                         }
                     }
                 }
-                .background {
-                    if #unavailable(iOS 19) {
-                        Rectangle().fill(.black.opacity(0.4))
-                            .cornerRadius(20)
-                            .if(viewModel.audioAuxiliary?.count ?? 0 > 0 || viewModel.videoAuxiliary != nil) { view in
-                                view
-                                    .padding([.top, .bottom], 2)
-                                    .padding(.trailing, -4)
-                            }
-                            .if(viewModel.audioAuxiliary?.count ?? 0 <= 0 && viewModel.videoAuxiliary == nil) { view in
-                                view
-                                    .padding([.top, .bottom], 3)
-                                    .padding([.leading], 7)
-                                    .padding(.trailing, -1)
-                            }
-                            .opacity(!documentViewOperator.shouldShowNavigationBar && documentViewOperator.shouldShowCovers() ? 1 : 0)
-                            .transition(.opacity.animation(.easeInOut))
+            } label : {
+                Image(systemName: "ellipsis")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 17, height: 17)
+                        .padding(7)
+                        .id(documentViewOperator.shouldShowNavigationBar)
+                        .foregroundColor(resolvedForegroundColor())
+                        .transition(.opacity.animation(.easeInOut))
+            }.alwaysPopover(isPresented: $showThemeAux) {
+                ThemeAuxiliaryView().environmentObject(themeManager)
+            }
+        }
+    }
+
+    private func legacyReaderActions(_ segment: Segment) -> some View {
+        HStack(spacing: 0) {
+            readerActions(segment)
+        }
+        .background {
+            if #unavailable(iOS 19) {
+                Rectangle().fill(.black.opacity(0.4))
+                    .cornerRadius(20)
+                    .if(viewModel.audioAuxiliary?.count ?? 0 > 0 || viewModel.videoAuxiliary != nil) { view in
+                        view
+                            .padding([.top, .bottom], 2)
+                            .padding(.trailing, -4)
                     }
-                }
+                    .if(viewModel.audioAuxiliary?.count ?? 0 <= 0 && viewModel.videoAuxiliary == nil) { view in
+                        view
+                            .padding([.top, .bottom], 3)
+                            .padding([.leading], 7)
+                            .padding(.trailing, -1)
+                    }
+                    .opacity(!documentViewOperator.shouldShowNavigationBar && documentViewOperator.shouldShowCovers() ? 1 : 0)
+                    .transition(.opacity.animation(.easeInOut))
             }
         }
     }

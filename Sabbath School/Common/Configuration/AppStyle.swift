@@ -274,8 +274,8 @@ struct AppStyle {
                              _ initialWidth: CGFloat = UIScreen.main.bounds.width,
                              _ showTitle: Bool = true
             ) -> CGSize {
-                let COVER_MAX_WIDTH = 210.0
-                var width: CGFloat = initialWidth - 40 // TODO: spacing * 2
+                let available = initialWidth - 2 * Spacing.horizontalPadding
+                var width = available
                 var height = 200.0
                 
                 if direction == .vertical && showTitle {
@@ -312,12 +312,17 @@ struct AppStyle {
                     }
                 }
                 
-                if (Helper.isPad
-                    && ((direction == .horizontal && (viewType == .square || viewType == .folio))
-                    || (direction == .vertical && (viewType == .square || viewType == .folio)))) {
-                    width = min(width, COVER_MAX_WIDTH)
+                if viewType == .square || viewType == .folio {
+                    if Helper.isPad {
+                        width = min(width, 210)
+                    } else if direction == .horizontal && available >= 3 * 130 + 2 * Spacing.betweenResources {
+                        // Fit whole covers beside the system controls on wide phones.
+                        let gap = Spacing.betweenResources
+                        let columns = max(3, ((available + gap) / (150 + gap)).rounded())
+                        width = (available + gap) / columns - gap
+                    }
                 }
-                
+
                 height = width / coverType.aspectRatio
                 
                 return CGSize(width: width, height: height)

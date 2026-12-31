@@ -27,6 +27,7 @@ extension DocumentView {
         TabView (selection: $documentViewOperator.activeTab) {
             ForEach(Array(segments.enumerated()), id: \.offset) { index, segment in
                 segmentPageView(resource: resource, document: document, segment: segment, index: index, maxIndex: segments.count-1)
+                    .padding(segment.type == .block ? EdgeInsets() : screenSizeMonitor.horizontalInsets)
             }
         }.onAppear {
             documentViewOperator.setShowTabBar(documentViewOperator.shouldShowTabBar(), tab: documentViewOperator.activeTab, force: true)

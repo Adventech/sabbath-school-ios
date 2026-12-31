@@ -95,6 +95,7 @@ struct SegmentViewBlocks: View {
             )
             .padding(.top, AppStyle.Segment.Spacing.verticalPaddingContent)
             .padding(.horizontal, AppStyle.Segment.Spacing.horizontalPaddingContent(screenSizeMonitor.screenSize.width, isHiddenSegment))
+            .padding(isHiddenSegment || segment.type != .block ? EdgeInsets() : screenSizeMonitor.horizontalInsets)
         }
     }
 }
@@ -246,6 +247,7 @@ struct SegmentHeader: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, AppStyle.Segment.Spacing.horizontalPaddingHeader(screenSizeMonitor.screenSize.width, isHiddenSegment))
         .padding(.vertical, verticalPadding)
+        .padding(isHiddenSegment ? EdgeInsets() : screenSizeMonitor.horizontalInsets)
     }
 }
 

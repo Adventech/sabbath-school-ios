@@ -25,6 +25,12 @@ import SwiftUI
 final class ScreenSizeMonitor: ObservableObject {
     @Published private(set) var screenSize = UIScreen.main.bounds.size
 
+    @Published var horizontalInsets = EdgeInsets()
+
+    var artworkWidth: CGFloat {
+        screenSize.width + horizontalInsets.leading + horizontalInsets.trailing
+    }
+
     func updateAppSize(_ size: CGSize) {
         guard size.width > 0, size.height > 0, size != screenSize else { return }
         screenSize = size
@@ -42,6 +48,12 @@ struct WindowSizeModifier: ViewModifier {
                 Color.clear
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
                         monitor.updateAppSize(size)
+                    }
+                    .onGeometryChange(for: EdgeInsets.self) { proxy in
+                        let insets = proxy.safeAreaInsets
+                        return EdgeInsets(top: 0, leading: insets.leading, bottom: 0, trailing: insets.trailing)
+                    } action: { insets in
+                        monitor.horizontalInsets = insets
                     }
                     .ignoresSafeArea(.all, edges: .vertical)
             }
