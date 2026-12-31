@@ -86,21 +86,21 @@ extension DocumentView {
                 }
                 
             case .block:
+                let next = isHiddenSegment ? nil : document.segments?[safe: index + 1]
+                let manual = resource.progressTracking == .manual
+                let nextDay = segment.date != nil && next?.date != nil
+                let advance = manual || nextDay
                 SegmentViewBase(
                     resource: resource,
                     segment: segment,
                     index: index,
                     document: document,
                     isHiddenSegment: isHiddenSegment,
-                    progressTrackingTitle:
-                        resource.progressTracking == .manual
-                            ? (maxIndex == index ? document.title : (document.segments?[safe: index+1]?.title))
-                            : nil,
-                    progressTrackingSubtitle:
-                        resource.progressTracking == .manual
-                            ? (maxIndex == index ? document.subtitle : (document.segments?[safe: index+1]?.subtitle))
-                            : nil,
-                    progressNextSegmentIteratorIndex: resource.progressTracking == .manual ? (maxIndex == index ? nil : index+1) : nil
+                    progressTrackingTitle: manual && index == maxIndex ? document.title : (advance ? next?.title : nil),
+                    progressTrackingSubtitle: manual
+                        ? (index == maxIndex ? document.subtitle : next?.subtitle)
+                        : next?.date?.date.stringReadDate(),
+                    progressNextSegmentIteratorIndex: advance && next != nil ? index + 1 : nil
                 ) { cover, blocks, _, header in
                     VStack(spacing: isHiddenSegment ? 40 : 0) {
                         if isHiddenSegment {

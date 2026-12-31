@@ -64,7 +64,7 @@ struct ProgressSaveButton: View {
                 Spacer()
                 
                 if progressNextSegmentIteratorIndex != nil {
-                    Image(systemName: "chevron.right.circle.fill")
+                    Image(systemName: "chevron.forward.circle.fill")
                         .font(.system(size: 25, weight: .bold))
                         .foregroundColor(.secondary)
                 } else {
