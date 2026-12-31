@@ -26,7 +26,17 @@ import PSPDFKitUI
 import SwiftAudioEx
 import NukeUI
 
+extension EnvironmentValues {
+    var hasVerticalToolbar: Bool {
+        #if compiler(>=6.4)
+        if #available(iOS 27.1, *) { return toolbarVerticalEdge != nil }
+        #endif
+        return false
+    }
+}
+
 struct DocumentView: View {
+    @Environment(\.hasVerticalToolbar) private var hasVerticalToolbar
     var documentIndex: String
     var segmentName: String? = nil
     
@@ -183,6 +193,7 @@ struct DocumentView: View {
             await setup()
         }
         .onChange(of: documentViewOperator.activeTab) { newValue in
+            documentViewOperator.revealDayPicker = false
             documentViewOperator.setShowTabBar(documentViewOperator.shouldShowTabBar(), tab: newValue, force: true)
             documentViewOperator.setShowNavigationBar(documentViewOperator.shouldShowNavigationBar, tab: newValue)
         }
@@ -217,52 +228,26 @@ struct DocumentView: View {
         }
         .environmentObject(viewModel)
         .environmentObject(resourceViewModel)
-        .toolbarBackground(documentViewOperator.shouldShowNavigationBar ? .visible : .hidden, for: .navigationBar)
+        .toolbarBackground(!hasVerticalToolbar && documentViewOperator.shouldShowNavigationBar ? .visible : .hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
         .navigationBarHidden(false)
         .navigationBarTitleDisplayMode(.inline)
-        .navigationTitle(documentViewOperator.navigationBarTitle)
+        .navigationTitle(hasVerticalToolbar ? "" : documentViewOperator.navigationBarTitle)
         .toolbar {
-            if let document = viewModel.document,
-               let segments = document.segments,
-               documentViewOperator.shouldShowNavigationBar && documentViewOperator.segmentChipsEnabled {
-                ToolbarItem(placement: .principal) {
-                    if documentViewOperator.segmentChipsStyle == .menu {
-                        Menu {
-                            ForEach(Array(segments.enumerated()), id: \.offset) { index, segment in
-                                Button(action: {
-                                    documentViewOperator.activeTab = index
-                                }){
-                                    Group {
-                                        Text(segment.title)
-                                        
-                                        if let date = segment.date {
-                                            Text(date.date.stringReadDate()
-                                                .replacingLastOccurrence(of: Constants.StringsToBeReplaced.saturday,
-                                                                         with: Constants.StringsToBeReplaced.sabbath))
-                                        } else if let subtitle = segment.subtitle {
-                                            Text(subtitle)
-                                        }
-                                    }
-                                    
-                                    if index == documentViewOperator.activeTab {
-                                        Image(systemName: "checkmark")
-                                            .tint(AppStyle.Resource.Section.Dropdown.chevronTint)
-                                    }
-                                }
-                            }
-                        } label: {
-                            documentTitle
-                                // for some reason iOS does not truncate the toolbar item label text, so we have to do it ourselves
-                                .frame(maxWidth: screenSizeMonitor.screenSize.width*0.5)
-                        }
-                    } else {
-                        documentTitle
-                        .onTapGesture {
-                            if !documentViewOperator.segmentChipsEnabled { return }
-                            documentViewOperator.showSegmentChips.toggle()
-                        }
-                    }
+            if !hasVerticalToolbar, showsDayPicker {
+                ToolbarItem(placement: .principal) { dayPicker }
+            }
+        }
+        .overlay(alignment: .top) {
+            // A horizontal principal item alongside the vertical bar can loop UIKit scroll-edge layout.
+            if hasVerticalToolbar, showsDayPicker, documentViewOperator.revealDayPicker, #available(iOS 27.1, *) {
+                GeometryReader { proxy in
+                    dayPicker
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 44)
+                        .glassEffect()
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 8 + max(0, -proxy.frame(in: .global).minY))
                 }
             }
         }
@@ -299,6 +284,51 @@ struct DocumentView: View {
         }
     }
     
+    private var showsDayPicker: Bool {
+        viewModel.document?.segments != nil && documentViewOperator.shouldShowNavigationBar && documentViewOperator.segmentChipsEnabled
+    }
+
+    @ViewBuilder private var dayPicker: some View {
+        let segments = viewModel.document?.segments ?? []
+        if documentViewOperator.segmentChipsStyle == .menu {
+            Menu {
+                ForEach(Array(segments.enumerated()), id: \.offset) { index, segment in
+                    Button(action: {
+                        documentViewOperator.activeTab = index
+                    }){
+                        Group {
+                            Text(segment.title)
+
+                            if let date = segment.date {
+                                Text(date.date.stringReadDate()
+                                    .replacingLastOccurrence(of: Constants.StringsToBeReplaced.saturday,
+                                                             with: Constants.StringsToBeReplaced.sabbath))
+                            } else if let subtitle = segment.subtitle {
+                                Text(subtitle)
+                            }
+                        }
+
+                        if index == documentViewOperator.activeTab {
+                            Image(systemName: "checkmark")
+                                .tint(AppStyle.Resource.Section.Dropdown.chevronTint)
+                        }
+                    }
+                }
+            } label: {
+                documentTitle
+                    // for some reason iOS does not truncate the toolbar item label text, so we have to do it ourselves
+                    .frame(maxWidth: screenSizeMonitor.screenSize.width * 0.5)
+                    .fixedSize(horizontal: hasVerticalToolbar, vertical: false)
+            }
+        } else {
+            documentTitle
+            .onTapGesture {
+                if !documentViewOperator.segmentChipsEnabled { return }
+                documentViewOperator.showSegmentChips.toggle()
+            }
+        }
+    }
+
     var documentTitle: some View {
         HStack {
             Text(documentViewOperator.navigationBarTitle)

@@ -57,6 +57,7 @@ class DocumentViewOperator: ObservableObject {
     @Published var navigationBarTitles: [Int: String] = [:]
     @Published var showTabBarVals: [Int: Bool] = [:]
 
+    @Published var revealDayPicker = false
     @Published var showSegmentChips: Bool = false
     @Published var segmentChipsEnabled: Bool = false
     @Published var segmentChipsStyle: SegmentChipsStyle = .menu

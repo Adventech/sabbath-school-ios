@@ -278,6 +278,37 @@ class SegmentSavedScrollPosition: ObservableObject {
     }
 }
 
+// The vertical toolbar leaves the day menu outside the collapsing navigation bar.
+private struct DayPickerScrollBehavior: ViewModifier {
+    @Environment(\.hasVerticalToolbar) private var hasVerticalToolbar
+    @EnvironmentObject private var reader: DocumentViewOperator
+    @State private var dragStart: CGFloat?
+    let index: Int
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 18, *) {
+            content
+                .onScrollPhaseChange { _, phase, context in
+                    dragStart = phase == .interacting ? context.geometry.contentOffset.y : nil
+                }
+                .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                    geometry.contentOffset.y
+                } action: { _, offset in
+                    guard hasVerticalToolbar, index == reader.activeTab, let start = dragStart else { return }
+                    // Ignore small movements, restored positions and spring-back after release.
+                    guard abs(offset - start) >= 8 else { return }
+                    dragStart = offset
+                    let reveal = offset < start && reader.shouldShowNavigationBar
+                    if reader.revealDayPicker != reveal {
+                        reader.revealDayPicker = reveal
+                    }
+                }
+        } else {
+            content
+        }
+    }
+}
+
 struct SegmentViewBase<Content: View>: View {
     var resource: Resource
     var segment: Segment
@@ -360,6 +391,7 @@ struct SegmentViewBase<Content: View>: View {
                     }
                 }
             }
+            .modifier(DayPickerScrollBehavior(index: index))
             .scrollDismissesKeyboard(.interactively)
             .onPreferenceChange(VisibleBlockPreferenceKey.self) { values in
                 updateVisibleBlock(values: values)
