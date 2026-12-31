@@ -357,7 +357,7 @@ struct ResourceView: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(showNavigationBar ? .visible : .hidden, for: .navigationBar)
-        .toolbarColorScheme(colorScheme == .dark ? .dark : (showNavigationBar ? .light : .dark), for: .navigationBar)
+        .modifier(CoverToolbarAppearance(showNavigationBar: showNavigationBar))
         .background(AppStyle.Resource.Footer.color)
         .sheet(isPresented: $showIntroduction) {
             if let introduction = viewModel.resource?.introduction {
@@ -557,6 +557,29 @@ struct ResourceView: View {
     }
     
     @ViewBuilder
+    private func shareIcon(resource: Resource, cta: Bool) -> some View {
+        if #available(iOS 26, *), !cta {
+            Image(systemName: "square.and.arrow.up")
+        } else {
+            Image(systemName:
+                    cta || !showNavigationBar ? "square.and.arrow.up.circle.fill" : "square.and.arrow.up"
+                )
+                .renderingMode(.original)
+                .if (!cta && !showNavigationBar) { view in
+                    view.resizable().frame(width: 30, height: 30)
+                }
+                .if (cta) { view in
+                    view.font(.title)
+                }
+                .fontWeight(.medium)
+                .foregroundColor(showNavigationBar ? colorScheme == .dark ? .white : .black : Color(hex: resource.primaryColorDark))
+                .aspectRatio(contentMode: .fit)
+                .id(showNavigationBar)
+                .transition(.opacity.animation(.easeInOut))
+        }
+    }
+
+    @ViewBuilder
     func shareButton(resource: Resource, shareOptions: ShareOptions, cta: Bool = false) -> some View {
         // TODO: when personalization implemented add as a check:
         // resource.share?.personalize != true,
@@ -566,22 +589,8 @@ struct ResourceView: View {
            shareLink.links.count == 1,
            let shareURL = shareLink.links.first?.src
         {
-            ShareLink(item: shareURL){
-                Image(systemName:
-                        cta || !showNavigationBar ? "square.and.arrow.up.circle.fill" : "square.and.arrow.up"
-                    )
-                    .renderingMode(.original)
-                    .if (!cta && !showNavigationBar) { view in
-                        view.resizable().frame(width: 30, height: 30)
-                    }
-                    .if (cta) { view in
-                        view.font(.title)
-                    }
-                    .fontWeight(.medium)
-                    .foregroundColor(showNavigationBar ? colorScheme == .dark ? .white : .black : Color(hex: resource.primaryColorDark))
-                    .aspectRatio(contentMode: .fit)
-                    .id(showNavigationBar)
-                    .transition(.opacity.animation(.easeInOut))
+            ShareLink(item: shareURL) {
+                shareIcon(resource: resource, cta: cta)
             }
             .buttonStyle(.plain)
         } else {
@@ -589,22 +598,7 @@ struct ResourceView: View {
                 let shareManager = ShareDialogManager(shareOptions: shareOptions)
                 shareManager.showShareDialog(resource: resource)
             } label: {
-                Image(systemName:
-                        cta || !showNavigationBar ? "square.and.arrow.up.circle.fill" : "square.and.arrow.up"
-                    )
-                    .renderingMode(.original)
-                    
-                    .if (!cta && !showNavigationBar) { view in
-                        view.resizable().frame(width: 30, height: 30)
-                    }
-                    .if (cta) { view in
-                        view.font(.title)
-                    }
-                    .fontWeight(.medium)
-                    .foregroundColor(showNavigationBar ? colorScheme == .dark ? .white : .black : Color(hex: resource.primaryColorDark))
-                    .aspectRatio(contentMode: .fit)
-                    .id(showNavigationBar)
-                    .transition(.opacity.animation(.easeInOut))
+                shareIcon(resource: resource, cta: cta)
             }
             .buttonStyle(.plain)
         }

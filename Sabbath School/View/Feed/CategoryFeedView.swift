@@ -144,7 +144,7 @@ struct CategoryFeedView: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(showNavigationBar ? .visible : .hidden, for: .navigationBar)
-        .toolbarColorScheme(colorScheme == .dark ? .dark : (showNavigationBar ? .light : .dark), for: .navigationBar)
+        .modifier(CoverToolbarAppearance(showNavigationBar: showNavigationBar))
         .task {
             await retrieveContent()
             

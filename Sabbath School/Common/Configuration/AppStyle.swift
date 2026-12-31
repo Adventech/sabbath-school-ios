@@ -1315,3 +1315,18 @@ struct SegmentChipButtonStyle: ViewModifier {
         }
     }
 }
+
+struct CoverToolbarAppearance: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    var showNavigationBar: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            // A forced dark navigation bar also darkens the shared Duo tab bar.
+            content
+        } else {
+            content.toolbarColorScheme(showNavigationBar ? colorScheme : .dark, for: .navigationBar)
+        }
+    }
+}
