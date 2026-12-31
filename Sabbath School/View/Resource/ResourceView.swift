@@ -416,6 +416,12 @@ struct ResourceView: View {
     
     @ViewBuilder
     func ctaButton(resource: Resource) -> some View {
+        let lightGlass: Bool = {
+            if #available(iOS 26.0, *) { return resource.covers.splash != nil }
+            return false
+        }()
+        let ink: Color = lightGlass ? .black : .white
+
         HStack (spacing: 0) {
             NavigationLink {
                 if let readButtonIndex = self.viewModel.readButtonDocumentIndex ?? self.viewModel.resource?.sections?.first?.documents.first?.index {
@@ -423,7 +429,7 @@ struct ResourceView: View {
                 }
             } label: {
                 HStack (spacing: 5) {
-                    Text(AppStyle.Resource.ReadButton.text(resource.cta?.text ?? "Read".localized().uppercased()))
+                    Text(AppStyle.Resource.ReadButton.text(resource.cta?.text ?? "Read".localized().uppercased(), color: ink))
                         .lineLimit(AppStyle.Resource.ReadButton.lineLimit)
                         .layoutPriority(2)
                     
@@ -431,7 +437,7 @@ struct ResourceView: View {
                        let progressTracking = viewModel.resource?.progressTracking,
                        progressTracking != .none
                     {
-                        Text(AppStyle.Resource.ReadButton.textSelectedDocument(selectedDocumentTitle))
+                        Text(AppStyle.Resource.ReadButton.textSelectedDocument(selectedDocumentTitle, color: ink))
                             .lineLimit(1)
                             .layoutPriority(1)
                     }
@@ -443,9 +449,9 @@ struct ResourceView: View {
             
             if !downloadDisabled {
                 Divider()
-                    .overlay(resource.covers.splash == nil ? Color(hex: resource.primaryColor) : .white.opacity(0.55))
+                    .overlay(resource.covers.splash == nil ? Color(hex: resource.primaryColor) : ink.opacity(lightGlass ? 0.25 : 0.55))
 
-                downloadButton(resource: resource)
+                downloadButton(resource: resource, cloud: ink, symbol: lightGlass ? .white : Color(hex: resource.primaryColorDark))
                     .padding(.vertical, AppStyle.Resource.ReadButton.verticalPadding)
                     .padding(.horizontal, 10)
             }
@@ -455,8 +461,10 @@ struct ResourceView: View {
         .layoutPriority(3)
         .buttonStyle(.plain)
         .background {
-            if #available(iOS 26.0, *), resource.covers.splash != nil {
-                Color.clear.glassEffect(.regular.tint(.black.opacity(0.45)).interactive(), in: Capsule())
+            if #available(iOS 26.0, *), lightGlass {
+                Color.clear
+                    .glassEffect(.regular.tint(.white.opacity(0.25)).interactive(), in: Capsule())
+                    .environment(\.colorScheme, .light)
             } else {
                 Capsule().fill(Color(hex: resource.primaryColorDark))
                 if resource.covers.splash != nil {
@@ -469,7 +477,7 @@ struct ResourceView: View {
     }
     
     @ViewBuilder
-    func downloadButton(resource: Resource) -> some View {
+    func downloadButton(resource: Resource, cloud: Color, symbol: Color) -> some View {
         Button {
             guard let item = downloadManager.downloadItems[resource.id] else {
                 downloadManager.download(resourceId: resource.id, resourceIndex: resource.index)
@@ -495,19 +503,19 @@ struct ResourceView: View {
 
                 ZStack {
                     Image(systemName: "cloud.fill")
-                        .foregroundColor(.white)
+                        .foregroundColor(cloud)
 
                     Group {
                         if status == .downloading {
-                            SpinningIcon(foregroundColor: Color(hex: resource.primaryColorDark))
+                            SpinningIcon(foregroundColor: symbol)
                         } else if isCompleted {
                             Image(systemName: "checkmark")
                                 .font(.system(size: 7, weight: .semibold))
-                                .foregroundColor(Color(hex: resource.primaryColorDark))
+                                .foregroundColor(symbol)
                         } else {
                             Image(systemName: "arrow.down")
                                 .font(.system(size: 8, weight: .semibold))
-                                .foregroundColor(Color(hex: resource.primaryColorDark))
+                                .foregroundColor(symbol)
                         }
                     }
                     .transition(.opacity)

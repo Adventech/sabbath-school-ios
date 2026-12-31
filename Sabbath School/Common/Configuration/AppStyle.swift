@@ -481,16 +481,16 @@ struct AppStyle {
         }
         
         struct ReadButton {
-            static func text(_ string: String) -> AttributedString {
+            static func text(_ string: String, color: Color) -> AttributedString {
                 var result = AttributedString(string)
-                result.foregroundColor = .white
+                result.foregroundColor = color
                 result.font = Font.custom("Lato-Bold", size: 15)
                 return result
             }
             
-            static func textSelectedDocument(_ string: String) -> AttributedString {
+            static func textSelectedDocument(_ string: String, color: Color) -> AttributedString {
                 var result = AttributedString(string)
-                result.foregroundColor = .white.opacity(0.7)
+                result.foregroundColor = color.opacity(0.7)
                 result.font = Font.custom("Lato-Regular", size: 13)
                 return result
             }
