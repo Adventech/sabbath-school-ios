@@ -274,8 +274,8 @@ struct AppStyle {
                              _ initialWidth: CGFloat = UIScreen.main.bounds.width,
                              _ showTitle: Bool = true
             ) -> CGSize {
-                let COVER_MAX_WIDTH = 210.0
-                var width: CGFloat = initialWidth - 40 // TODO: spacing * 2
+                let available = initialWidth - 2 * Spacing.horizontalPadding
+                var width = available
                 var height = 200.0
                 
                 if direction == .vertical && showTitle {
@@ -312,12 +312,17 @@ struct AppStyle {
                     }
                 }
                 
-                if (Helper.isPad
-                    && ((direction == .horizontal && (viewType == .square || viewType == .folio))
-                    || (direction == .vertical && (viewType == .square || viewType == .folio)))) {
-                    width = min(width, COVER_MAX_WIDTH)
+                if viewType == .square || viewType == .folio {
+                    if Helper.isPad {
+                        width = min(width, 210)
+                    } else if direction == .horizontal && available >= 3 * 130 + 2 * Spacing.betweenResources {
+                        // Fit whole covers beside the system controls on wide phones.
+                        let gap = Spacing.betweenResources
+                        let columns = max(3, ((available + gap) / (150 + gap)).rounded())
+                        width = (available + gap) / columns - gap
+                    }
                 }
-                
+
                 height = width / coverType.aspectRatio
                 
                 return CGSize(width: width, height: height)
@@ -476,16 +481,16 @@ struct AppStyle {
         }
         
         struct ReadButton {
-            static func text(_ string: String) -> AttributedString {
+            static func text(_ string: String, color: Color) -> AttributedString {
                 var result = AttributedString(string)
-                result.foregroundColor = .white
+                result.foregroundColor = color
                 result.font = Font.custom("Lato-Bold", size: 15)
                 return result
             }
             
-            static func textSelectedDocument(_ string: String) -> AttributedString {
+            static func textSelectedDocument(_ string: String, color: Color) -> AttributedString {
                 var result = AttributedString(string)
-                result.foregroundColor = .white.opacity(0.7)
+                result.foregroundColor = color.opacity(0.7)
                 result.font = Font.custom("Lato-Regular", size: 13)
                 return result
             }
@@ -701,8 +706,8 @@ struct AppStyle {
                 return 10.0
             }
             
-            static func horizontalPaddingHeader(_ width: CGFloat = UIScreen.main.bounds.width, _ isHiddenSegment: Bool = false) -> CGFloat {
-                return Helper.isPad && !isHiddenSegment ? (width * 0.10) + 20.0 : 20.0
+            static func horizontalPaddingHeader(_ width: CGFloat, _ isHiddenSegment: Bool = false) -> CGFloat {
+                return horizontalPaddingContent(width, isHiddenSegment) + 20.0
             }
             
             static func verticalPaddingHeader() -> CGFloat {
@@ -713,8 +718,11 @@ struct AppStyle {
                 return 20.0
             }
             
-            static func horizontalPaddingContent(_ width: CGFloat = UIScreen.main.bounds.width, _ isHiddenSegment: Bool = false) -> CGFloat {
-                return Helper.isPad && !isHiddenSegment ? width * 0.10 : 0.0
+            static func horizontalPaddingContent(_ width: CGFloat, _ isHiddenSegment: Bool = false) -> CGFloat {
+                guard !isHiddenSegment else { return 0 }
+                if Helper.isPad { return width * 0.10 }
+                // Ease into the existing tablet margins as the reading area widens.
+                return min(width * 0.10, max(0, (width - 600) / 2))
             }
             
             static var betweenBlocks: CGFloat {
@@ -730,8 +738,8 @@ struct AppStyle {
                 return hasCover ? 0.5 : 0.2
             }
             
-            static func height (_ hasCover: Bool = true, _ segmentType: SegmentType = .block) -> CGFloat {
-                return UIScreen.main.bounds.height * AppStyle.Segment.Cover.percentageOfScreen(hasCover)
+            static func height(in size: CGSize, hasCover: Bool = true) -> CGFloat {
+                return size.height * percentageOfScreen(hasCover)
             }
         }
         
@@ -1170,6 +1178,155 @@ struct AppStyle {
                 result.font = Font.custom("Lato-Regular", size: 14)
                 return result
             }
+        }
+    }
+}
+
+// Liquid Glass is reserved for floating controls. Reading surfaces keep their styles.
+struct FloatingControlSurface: ViewModifier {
+    var cornerRadius: CGFloat
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: cornerRadius))
+        } else {
+            content
+                .background(.ultraThinMaterial)
+                .cornerRadius(cornerRadius)
+                .shadow(color: Color.black.opacity(0.2), radius: 8, x: 0, y: 5)
+        }
+    }
+}
+
+struct FloatingControlGroup: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 20) {
+                content
+            }
+        } else {
+            content
+        }
+    }
+}
+
+struct FloatingControlButtonStyle: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.buttonStyle(.glass).buttonBorderShape(.circle)
+        } else {
+            content
+        }
+    }
+}
+
+struct SystemToolbarIcon: View {
+    var systemName: String
+    var legacySize: CGSize
+    var legacyPadding: CGFloat
+    var legacyColor: Color
+
+    @ViewBuilder
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            Image(systemName: systemName)
+                .imageScale(.medium)
+        } else {
+            Image(systemName: systemName)
+                .resizable()
+                .scaledToFit()
+                .frame(width: legacySize.width, height: legacySize.height)
+                .padding(legacyPadding)
+                .foregroundColor(legacyColor)
+        }
+    }
+}
+
+struct ReadingOptionsBackground: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content
+        } else {
+            content.background(.thickMaterial)
+        }
+    }
+}
+
+struct SettingsNavigationBackground: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content
+        } else {
+            content.toolbarBackground(Color.clear, for: .navigationBar)
+        }
+    }
+}
+
+struct ShareActionButtonStyle: ViewModifier {
+    var tint: Color
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.buttonStyle(.borderedProminent).tint(tint).controlSize(.large)
+        } else {
+            content
+        }
+    }
+}
+
+struct SegmentChipLabelStyle: ViewModifier {
+    var isSelected: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.font(.subheadline).lineLimit(1)
+        } else {
+            content
+                .padding(.vertical, 4)
+                .padding(.horizontal, 8)
+                .background(isSelected ? .black | .white : .white | Color(uiColor: .darkGray))
+                .foregroundColor(isSelected ? .white | .black : .black | .white)
+                .font(.custom("Lato-Regular", size: 15))
+                .cornerRadius(3)
+        }
+    }
+}
+
+struct SegmentChipButtonStyle: ViewModifier {
+    var isSelected: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            if isSelected {
+                content.buttonStyle(.borderedProminent).tint(.primary).buttonBorderShape(.capsule)
+            } else {
+                content.buttonStyle(.bordered).tint(.primary).buttonBorderShape(.capsule)
+            }
+        } else {
+            content.shadow(color: Color.black.opacity(0.2), radius: 4, x: 0, y: 2)
+        }
+    }
+}
+
+struct CoverToolbarAppearance: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    var showNavigationBar: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            // A forced dark navigation bar also darkens the shared Duo tab bar.
+            content
+        } else {
+            content.toolbarColorScheme(showNavigationBar ? colorScheme : .dark, for: .navigationBar)
         }
     }
 }

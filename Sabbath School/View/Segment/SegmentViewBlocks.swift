@@ -95,6 +95,7 @@ struct SegmentViewBlocks: View {
             )
             .padding(.top, AppStyle.Segment.Spacing.verticalPaddingContent)
             .padding(.horizontal, AppStyle.Segment.Spacing.horizontalPaddingContent(screenSizeMonitor.screenSize.width, isHiddenSegment))
+            .padding(isHiddenSegment || segment.type != .block ? EdgeInsets() : screenSizeMonitor.horizontalInsets)
         }
     }
 }
@@ -138,7 +139,7 @@ struct SegmentViewCover: View {
             ZStack (alignment: .bottom) {
                 ParallaxHeader(
                     coordinateSpace: CoordinateSpaces.scrollView,
-                    defaultHeight: AppStyle.Segment.Cover.height()
+                    defaultHeight: AppStyle.Segment.Cover.height(in: screenSizeMonitor.screenSize)
                 ) {
                     LazyImage(url: cover) { image in
                         image.image?.resizable().scaledToFill()
@@ -157,7 +158,7 @@ struct SegmentViewCover: View {
                         ]),
                         startPoint: .top,
                         endPoint: .bottom
-                    ).frame(height: AppStyle.Segment.Cover.height()/2.5)
+                    ).frame(height: AppStyle.Segment.Cover.height(in: screenSizeMonitor.screenSize)/2.5)
                     
                     SegmentHeader(segment.markdownTitle ?? segment.title,
                                   segment.date,
@@ -168,7 +169,7 @@ struct SegmentViewCover: View {
                                   isHiddenSegment)
                 }
             }
-            .frame(height: AppStyle.Segment.Cover.height())   
+            .frame(height: AppStyle.Segment.Cover.height(in: screenSizeMonitor.screenSize))
         }
         
         VStack {
@@ -180,7 +181,7 @@ struct SegmentViewCover: View {
                               segment.style ?? resource.style,
                               AppStyle.Segment.Spacing.verticalPaddingHeader(),
                               isHiddenSegment)
-                .padding(.top, hasCover || (hasCover && titleBelowCover) ? 20 : AppStyle.Segment.Cover.height(false))
+                .padding(.top, hasCover || (hasCover && titleBelowCover) ? 20 : AppStyle.Segment.Cover.height(in: screenSizeMonitor.screenSize, hasCover: false))
             }
         }
     }
@@ -246,6 +247,7 @@ struct SegmentHeader: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, AppStyle.Segment.Spacing.horizontalPaddingHeader(screenSizeMonitor.screenSize.width, isHiddenSegment))
         .padding(.vertical, verticalPadding)
+        .padding(isHiddenSegment ? EdgeInsets() : screenSizeMonitor.horizontalInsets)
     }
 }
 
@@ -272,6 +274,37 @@ class SegmentSavedScrollPosition: ObservableObject {
             }
         } else {
             completion?(nil)
+        }
+    }
+}
+
+// The vertical toolbar leaves the day menu outside the collapsing navigation bar.
+private struct DayPickerScrollBehavior: ViewModifier {
+    @Environment(\.hasVerticalToolbar) private var hasVerticalToolbar
+    @EnvironmentObject private var reader: DocumentViewOperator
+    @State private var dragStart: CGFloat?
+    let index: Int
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 18, *) {
+            content
+                .onScrollPhaseChange { _, phase, context in
+                    dragStart = phase == .interacting ? context.geometry.contentOffset.y : nil
+                }
+                .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                    geometry.contentOffset.y
+                } action: { _, offset in
+                    guard hasVerticalToolbar, index == reader.activeTab, let start = dragStart else { return }
+                    // Ignore small movements, restored positions and spring-back after release.
+                    guard abs(offset - start) >= 8 else { return }
+                    dragStart = offset
+                    let reveal = offset < start && reader.shouldShowNavigationBar
+                    if reader.revealDayPicker != reveal {
+                        reader.revealDayPicker = reveal
+                    }
+                }
+        } else {
+            content
         }
     }
 }
@@ -358,6 +391,7 @@ struct SegmentViewBase<Content: View>: View {
                     }
                 }
             }
+            .modifier(DayPickerScrollBehavior(index: index))
             .scrollDismissesKeyboard(.interactively)
             .onPreferenceChange(VisibleBlockPreferenceKey.self) { values in
                 updateVisibleBlock(values: values)
@@ -421,7 +455,7 @@ struct SegmentViewBase<Content: View>: View {
     }
     
     func updateNavigationBar(_ scrollOffset: CGFloat, force: Bool = false) {
-        let multiplier = screenSizeMonitor.screenSize.height * AppStyle.Segment.Cover.percentageOfScreen(hasCover)
+        let multiplier = AppStyle.Segment.Cover.height(in: screenSizeMonitor.screenSize, hasCover: hasCover)
         let visibility = scrollOffset <= -1 * (multiplier - documentViewOperator.topSafeAreaInset - documentViewOperator.navigationBarHeight - documentViewOperator.chipsBarHeight)
         if visibility != documentViewOperator.shouldShowNavigationBar {
             

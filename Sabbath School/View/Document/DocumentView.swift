@@ -26,13 +26,24 @@ import PSPDFKitUI
 import SwiftAudioEx
 import NukeUI
 
+extension EnvironmentValues {
+    var hasVerticalToolbar: Bool {
+        #if compiler(>=6.4)
+        if #available(iOS 27.1, *) { return toolbarVerticalEdge != nil }
+        #endif
+        return false
+    }
+}
+
 struct DocumentView: View {
+    @Environment(\.hasVerticalToolbar) private var hasVerticalToolbar
     var documentIndex: String
     var segmentName: String? = nil
     
     @State var showThemeAux = false
     @State var showVideoAux = false
     @State var showAudioAux = false
+    @State private var controlFrame: CGRect?
     
     @StateObject var resourceViewModel: ResourceViewModel = ResourceViewModel()
     @StateObject var viewModel: DocumentViewModel = DocumentViewModel()
@@ -59,24 +70,29 @@ struct DocumentView: View {
         Button(action: {
             self.presentationMode.wrappedValue.dismiss()
         }) {
-            Image(systemName:
-                    documentViewOperator.shouldShowCovers() && !documentViewOperator.shouldShowNavigationBar
-                    ? "arrow.backward.circle.fill"
-                    : "arrow.backward")
-            
-            .if (documentViewOperator.shouldShowCovers() && !documentViewOperator.shouldShowNavigationBar) { view in
-                view.resizable().frame(width: 30, height: 30)
-                    
+            if #available(iOS 26.0, *) {
+                Image(systemName: "chevron.backward")
+                    .imageScale(.medium)
+            } else {
+                Image(systemName:
+                        documentViewOperator.shouldShowCovers() && !documentViewOperator.shouldShowNavigationBar
+                        ? "arrow.backward.circle.fill"
+                        : "arrow.backward")
+
+                .if (documentViewOperator.shouldShowCovers() && !documentViewOperator.shouldShowNavigationBar) { view in
+                    view.resizable().frame(width: 30, height: 30)
+
+                }
+                .symbolRenderingMode(documentViewOperator.shouldShowCovers() && !documentViewOperator.shouldShowNavigationBar ? .multicolor : .monochrome)
+                .foregroundColor(documentViewOperator.shouldShowNavigationBar
+                                 ? themeManager.getToolbarColor()
+                                 : (documentViewOperator.shouldShowCovers()
+                                    ? .black.opacity(0.4)
+                                    : themeManager.getTextColor()))
+                .aspectRatio(contentMode: .fit)
+                .id(documentViewOperator.shouldShowNavigationBar)
+                .transition(.opacity.animation(.easeInOut))
             }
-            .symbolRenderingMode(documentViewOperator.shouldShowCovers() && !documentViewOperator.shouldShowNavigationBar ? .multicolor : .monochrome)
-            .foregroundColor(documentViewOperator.shouldShowNavigationBar
-                             ? themeManager.getToolbarColor()
-                             : (documentViewOperator.shouldShowCovers()
-                                ? .black.opacity(0.4)
-                                : themeManager.getTextColor()))
-            .aspectRatio(contentMode: .fit)
-            .id(documentViewOperator.shouldShowNavigationBar)
-            .transition(.opacity.animation(.easeInOut))
         }
     }
 
@@ -92,6 +108,59 @@ struct DocumentView: View {
         )
     }
     
+    private var floatingControls: some View {
+        let available = controlFrame?.width ?? screenSizeMonitor.screenSize.width
+        let margin = AppStyle.Segment.Spacing.horizontalPaddingHeader(available)
+        let width = max(0, available - 2 * margin)
+
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack {
+                miniPlayerView(width: width)
+                miniHiddenSegment(width: width)
+            }
+            .modifier(FloatingControlGroup())
+            .padding(.vertical, 20)
+            .padding(.horizontal, margin)
+        }
+        .frame(width: available)
+        .padding(.leading, controlFrame?.minX ?? 0)
+        .offset(y: controlFrame?.minY ?? 0)
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGRect.self) { proxy in
+            let bounds = CGRect(origin: .zero, size: proxy.size)
+            #if compiler(>=6.4)
+            if #available(iOS 27.1, *) {
+                let regions = proxy.reservedRegions(kind: .division) + proxy.reservedRegions(kind: .occlusion)
+                return Self.controlsFrame(in: bounds, avoiding: regions.map(\.frame))
+            }
+            #endif
+            return bounds
+        } action: { frame in
+            controlFrame = frame
+        }
+    }
+
+    // Move above a horizontal fold, then keep controls in the widest clear span.
+    private static func controlsFrame(in bounds: CGRect, avoiding regions: [CGRect]) -> CGRect {
+        var row = bounds
+        for region in regions.sorted(by: { $0.minY > $1.minY }) where
+            region.minX <= bounds.minX && region.maxX >= bounds.maxX && row.intersects(region) {
+            row.origin.y = region.minY - row.height
+        }
+
+        let obstacles = regions.map { row.intersection($0) }
+            .filter { !$0.isEmpty }.sorted { $0.minX < $1.minX }
+        var start = row.minX
+        var best = CGRect.zero
+        for obstacle in obstacles + [CGRect(x: row.maxX, y: row.minY, width: 0, height: row.height)] {
+            if obstacle.minX - start > best.width {
+                best = CGRect(x: start, y: row.minY, width: obstacle.minX - start, height: row.height)
+            }
+            start = max(start, obstacle.maxX)
+        }
+        return best.isEmpty ? row : best
+    }
+
     var body: some View {
         Group {
             if resourceViewModel.fontsDownloaded {
@@ -105,18 +174,10 @@ struct DocumentView: View {
                                     presentationMode.wrappedValue.dismiss()
                                 })
                         }
-                        
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack {
-                                miniPlayerView()
-                                
-                                miniHiddenSegment()
-                            }
-                            .padding(.vertical, 20)
-                            .padding(.horizontal, AppStyle.Segment.Spacing.horizontalPaddingHeader(screenSizeMonitor.screenSize.width))
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.bottom, documentViewOperator.tabBarHeight)
+                        .ignoresSafeArea(.container, edges: .horizontal)
+
+                        floatingControls
+                            .padding(.bottom, documentViewOperator.tabBarHeight)
                     }
                 }
             } else {
@@ -132,6 +193,7 @@ struct DocumentView: View {
             await setup()
         }
         .onChange(of: documentViewOperator.activeTab) { newValue in
+            documentViewOperator.revealDayPicker = false
             documentViewOperator.setShowTabBar(documentViewOperator.shouldShowTabBar(), tab: newValue, force: true)
             documentViewOperator.setShowNavigationBar(documentViewOperator.shouldShowNavigationBar, tab: newValue)
         }
@@ -161,57 +223,31 @@ struct DocumentView: View {
             .presentationDetents([.large])
         }
         .toolbar {
+            ToolbarItem(placement: .navigation) { btnBack }
             toolbarView()
         }
         .environmentObject(viewModel)
         .environmentObject(resourceViewModel)
-        .toolbarBackground(documentViewOperator.shouldShowNavigationBar ? .visible : .hidden, for: .navigationBar)
+        .toolbarBackground(!hasVerticalToolbar && documentViewOperator.shouldShowNavigationBar ? .visible : .hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
         .navigationBarHidden(false)
-        .navigationBarItems(leading: btnBack)
         .navigationBarTitleDisplayMode(.inline)
-        .navigationTitle(documentViewOperator.navigationBarTitle)
+        .navigationTitle(hasVerticalToolbar ? "" : documentViewOperator.navigationBarTitle)
         .toolbar {
-            if let document = viewModel.document,
-               let segments = document.segments,
-               documentViewOperator.shouldShowNavigationBar && documentViewOperator.segmentChipsEnabled {
-                ToolbarItem(placement: .principal) {
-                    if documentViewOperator.segmentChipsStyle == .menu {
-                        Menu {
-                            ForEach(Array(segments.enumerated()), id: \.offset) { index, segment in
-                                Button(action: {
-                                    documentViewOperator.activeTab = index
-                                }){
-                                    Group {
-                                        Text(segment.title)
-                                        
-                                        if let date = segment.date {
-                                            Text(date.date.stringReadDate()
-                                                .replacingLastOccurrence(of: Constants.StringsToBeReplaced.saturday,
-                                                                         with: Constants.StringsToBeReplaced.sabbath))
-                                        } else if let subtitle = segment.subtitle {
-                                            Text(subtitle)
-                                        }
-                                    }
-                                    
-                                    if index == documentViewOperator.activeTab {
-                                        Image(systemName: "checkmark")
-                                            .tint(AppStyle.Resource.Section.Dropdown.chevronTint)
-                                    }
-                                }
-                            }
-                        } label: {
-                            documentTitle
-                                // for some reason iOS does not truncate the toolbar item label text, so we have to do it ourselves
-                                .frame(maxWidth: screenSizeMonitor.screenSize.width*0.5)
-                        }
-                    } else {
-                        documentTitle
-                        .onTapGesture {
-                            if !documentViewOperator.segmentChipsEnabled { return }
-                            documentViewOperator.showSegmentChips.toggle()
-                        }
-                    }
+            if !hasVerticalToolbar, showsDayPicker {
+                ToolbarItem(placement: .principal) { dayPicker }
+            }
+        }
+        .overlay(alignment: .top) {
+            // A horizontal principal item alongside the vertical bar can loop UIKit scroll-edge layout.
+            if hasVerticalToolbar, showsDayPicker, documentViewOperator.revealDayPicker, #available(iOS 27.1, *) {
+                GeometryReader { proxy in
+                    dayPicker
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 44)
+                        .glassEffect()
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 8 + max(0, -proxy.frame(in: .global).minY))
                 }
             }
         }
@@ -248,6 +284,51 @@ struct DocumentView: View {
         }
     }
     
+    private var showsDayPicker: Bool {
+        viewModel.document?.segments != nil && documentViewOperator.shouldShowNavigationBar && documentViewOperator.segmentChipsEnabled
+    }
+
+    @ViewBuilder private var dayPicker: some View {
+        let segments = viewModel.document?.segments ?? []
+        if documentViewOperator.segmentChipsStyle == .menu {
+            Menu {
+                ForEach(Array(segments.enumerated()), id: \.offset) { index, segment in
+                    Button(action: {
+                        documentViewOperator.activeTab = index
+                    }){
+                        Group {
+                            Text(segment.title)
+
+                            if let date = segment.date {
+                                Text(date.date.stringReadDate()
+                                    .replacingLastOccurrence(of: Constants.StringsToBeReplaced.saturday,
+                                                             with: Constants.StringsToBeReplaced.sabbath))
+                            } else if let subtitle = segment.subtitle {
+                                Text(subtitle)
+                            }
+                        }
+
+                        if index == documentViewOperator.activeTab {
+                            Image(systemName: "checkmark")
+                                .tint(AppStyle.Resource.Section.Dropdown.chevronTint)
+                        }
+                    }
+                }
+            } label: {
+                documentTitle
+                    // for some reason iOS does not truncate the toolbar item label text, so we have to do it ourselves
+                    .frame(maxWidth: screenSizeMonitor.screenSize.width * 0.5)
+                    .fixedSize(horizontal: hasVerticalToolbar, vertical: false)
+            }
+        } else {
+            documentTitle
+            .onTapGesture {
+                if !documentViewOperator.segmentChipsEnabled { return }
+                documentViewOperator.showSegmentChips.toggle()
+            }
+        }
+    }
+
     var documentTitle: some View {
         HStack {
             Text(documentViewOperator.navigationBarTitle)

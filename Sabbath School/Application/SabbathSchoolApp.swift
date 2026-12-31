@@ -57,7 +57,6 @@ struct SabbathSchoolApp: App {
     @StateObject private var audioPlaybackV2 = AudioPlayback()
     @StateObject private var downloadManager = DownloadManager.shared
     
-    private var screenSizeMonitor = ScreenSizeMonitor()
     private var themeManager = ThemeManager()
     
     @StateObject private var resourceInfoViewModel: ResourceInfoViewModel = ResourceInfoViewModel()
@@ -78,7 +77,9 @@ struct SabbathSchoolApp: App {
         Configuration.configurePDF()
         Configuration.configureMisc()
         Configuration.configureCache()
-        Configuration.configureUI()
+        if #unavailable(iOS 26.0) {
+            Configuration.configureUI()
+        }
         Configuration.reloadAllWidgets()
         
         self._selected = State(initialValue: Self.initializeLastSavedTab())
@@ -166,8 +167,10 @@ struct SabbathSchoolApp: App {
                                     }
                                 }
                                 .onAppear {
-                                    let appearance = UITabBarAppearance()
-                                    UITabBar.appearance().scrollEdgeAppearance = appearance
+                                    if #unavailable(iOS 26.0) {
+                                        let appearance = UITabBarAppearance()
+                                        UITabBar.appearance().scrollEdgeAppearance = appearance
+                                    }
                                 }
                                 .accentColor(.black | .white)
                                 .transition(.opacity)
@@ -196,7 +199,6 @@ struct SabbathSchoolApp: App {
             .id(languageManager.language?.code ?? "en")
             .environmentObject(accountManager)
             .environmentObject(languageManager)
-            .environmentObject(screenSizeMonitor)
             .environmentObject(themeManager)
             .environmentObject(audioPlaybackV2)
             .environmentObject(downloadManager)
@@ -219,11 +221,7 @@ struct SabbathSchoolApp: App {
                 }
             }
             .onContinueUserActivity(CSSearchableItemActionType, perform: loadItem)
-            .onGeometryChange(for: CGSize.self) { proxy in
-                proxy.size
-            } action: { newSize in
-                screenSizeMonitor.updateAppSize()
-            }
+            .modifier(WindowSizeModifier())
         }
     }
     

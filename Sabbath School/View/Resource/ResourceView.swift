@@ -54,22 +54,52 @@ struct ResourceView: View {
     var btnBack: some View {Button(action: {
         self.presentationMode.wrappedValue.dismiss()
        }) {
-           Image(systemName: showNavigationBar ? "arrow.backward" : "arrow.backward.circle.fill")
-               .renderingMode(.original)
-               .if (!showNavigationBar) { view in
-                   view.resizable().frame(width: 30, height: 30)
-               }
-               .foregroundColor(showNavigationBar ? colorScheme == .dark ? .white : .black : Color(hex: viewModel.resource?.primaryColorDark ?? "#000000"))
-               .aspectRatio(contentMode: .fit)
-               .id(showNavigationBar)
-               .transition(.opacity.animation(.easeInOut))
-       }
+            if #available(iOS 26.0, *) {
+                Image(systemName: "chevron.backward")
+                    .imageScale(.medium)
+            } else {
+                Image(systemName: showNavigationBar ? "arrow.backward" : "arrow.backward.circle.fill")
+                    .renderingMode(.original)
+                    .if (!showNavigationBar) { view in
+                        view.resizable().frame(width: 30, height: 30)
+                    }
+                    .foregroundColor(showNavigationBar ? colorScheme == .dark ? .white : .black : Color(hex: viewModel.resource?.primaryColorDark ?? "#000000"))
+                    .aspectRatio(contentMode: .fit)
+                    .id(showNavigationBar)
+                    .transition(.opacity.animation(.easeInOut))
+            }
+        }
     }
-    
+
     private enum CoordinateSpaces {
         case scrollView
     }
     
+    private var artworkExpansion: EdgeInsets {
+        let insets = screenSizeMonitor.horizontalInsets
+        return EdgeInsets(top: 0, leading: -insets.leading, bottom: 0, trailing: -insets.trailing)
+    }
+
+    private func titleBackdrop(_ resource: Resource) -> some View {
+        let color = Styler.getTextColor(resource.style, ResourceTitleStyleTemplate())
+        let tint = UIColor(color).cgColor.converted(to: CGColorSpaceCreateDeviceGray(), intent: .defaultIntent, options: nil)
+        let lightTitle = (tint?.components?.first ?? 1) > 0.5
+
+        return Color(hex: resource.primaryColorDark)
+            .overlay(lightTitle ? Color.black.opacity(0.25) : Color.white.opacity(0.85))
+            .mask {
+                LinearGradient(stops: [
+                    .init(color: .black.opacity(0.03), location: 0),
+                    .init(color: .black.opacity(0.18), location: 0.2),
+                    .init(color: .black.opacity(0.68), location: 0.48),
+                    .init(color: .black.opacity(0.72), location: 0.61),
+                    .init(color: .black.opacity(0.40), location: 1)
+                ], startPoint: .top, endPoint: .bottom)
+            }
+            .padding(artworkExpansion)
+            .allowsHitTesting(false)
+    }
+
     private var headerFrameWidth: CGFloat {
         AppStyle.Resource.Header.frameWidth(viewModel.resource?.covers.splash == nil, screenSizeMonitor.screenSize.width)
     }
@@ -133,17 +163,21 @@ struct ResourceView: View {
                                     Color(hex: resource.primaryColor).edgesIgnoringSafeArea(.top)
                                 }
                             }
-                            
+                            .padding(artworkExpansion)
+
                             if resource.covers.splash != nil {
                                 GradientBlurEffectView(
                                     style: .light,
-                                    width: screenSizeMonitor.screenSize.width,
+                                    width: screenSizeMonitor.artworkWidth,
                                     height: AppStyle.Resource.Splash.gradientBlurHeight
                                 )
                                 .frame(
-                                    width: screenSizeMonitor.screenSize.width,
+                                    width: screenSizeMonitor.artworkWidth,
                                     height: AppStyle.Resource.Splash.gradientBlurHeight
                                 )
+                                .padding(artworkExpansion)
+
+                                titleBackdrop(resource)
                             }
                             
                             AdaptiveStack(
@@ -181,8 +215,7 @@ struct ResourceView: View {
                                         .frame(width: headerFrameWidth, alignment: headerFrameAlignment)
                                         .fixedSize(horizontal: false, vertical: true)
                                         .baselineOffset(-5)
-                                    
-                                    
+
                                     if let subtitle = resource.subtitle {
                                         Text(AppStyle.Resource.Subtitle.text(resource.markdownSubtitle ?? subtitle, resource.style))
                                             .lineLimit(AppStyle.Resource.Subtitle.lineLimit)
@@ -190,7 +223,7 @@ struct ResourceView: View {
                                             .frame(width: headerFrameWidth, alignment: headerFrameAlignment)
                                             .fixedSize(horizontal: false, vertical: true)
                                     }
-                                    
+
                                     HStack {
                                         if resource.cta?.hidden != true {
                                             ctaButton(resource: resource)
@@ -288,9 +321,9 @@ struct ResourceView: View {
                             }
                         }
                         
-                        .background(AppStyle.Base.backgroundColor)
-                        .offset(y: -10)
                         .frame(width: screenSizeMonitor.screenSize.width)
+                        .background { AppStyle.Base.backgroundColor.padding(artworkExpansion) }
+                        .offset(y: -10)
                         .background(GeometryReader { geometry -> Color in
                             DispatchQueue.main.async {
                                 scrollOffset = geometry.frame(in: .named(CoordinateSpaces.scrollView)).minY
@@ -304,11 +337,10 @@ struct ResourceView: View {
                     }
                     .coordinateSpace(name: CoordinateSpaces.scrollView)
                     .edgesIgnoringSafeArea(.top)
+                    .modifier(ArtworkScrollClipping(enabled: screenSizeMonitor.horizontalInsets != EdgeInsets()))
                     .onAppear {
                         UIApplication.shared.currentTabBarController()?.tabBar.isHidden = false
                     }
-                }.toolbar {
-                    toolbarView(resource: resource)
                 }
             }
             else {
@@ -317,10 +349,15 @@ struct ResourceView: View {
         }
         .navigationBarBackButtonHidden(true)
         .navigationBarHidden(false)
-        .navigationBarItems(leading: btnBack)
+        .toolbar {
+            ToolbarItem(placement: .navigation) { btnBack }
+            if let resource = viewModel.resource {
+                toolbarView(resource: resource)
+            }
+        }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(showNavigationBar ? .visible : .hidden, for: .navigationBar)
-        .toolbarColorScheme(colorScheme == .dark ? .dark : (showNavigationBar ? .light : .dark), for: .navigationBar)
+        .modifier(CoverToolbarAppearance(showNavigationBar: showNavigationBar))
         .background(AppStyle.Resource.Footer.color)
         .sheet(isPresented: $showIntroduction) {
             if let introduction = viewModel.resource?.introduction {
@@ -379,6 +416,12 @@ struct ResourceView: View {
     
     @ViewBuilder
     func ctaButton(resource: Resource) -> some View {
+        let lightGlass: Bool = {
+            if #available(iOS 26.0, *) { return resource.covers.splash != nil }
+            return false
+        }()
+        let ink: Color = lightGlass ? .black : .white
+
         HStack (spacing: 0) {
             NavigationLink {
                 if let readButtonIndex = self.viewModel.readButtonDocumentIndex ?? self.viewModel.resource?.sections?.first?.documents.first?.index {
@@ -386,7 +429,7 @@ struct ResourceView: View {
                 }
             } label: {
                 HStack (spacing: 5) {
-                    Text(AppStyle.Resource.ReadButton.text(resource.cta?.text ?? "Read".localized().uppercased()))
+                    Text(AppStyle.Resource.ReadButton.text(resource.cta?.text ?? "Read".localized().uppercased(), color: ink))
                         .lineLimit(AppStyle.Resource.ReadButton.lineLimit)
                         .layoutPriority(2)
                     
@@ -394,7 +437,7 @@ struct ResourceView: View {
                        let progressTracking = viewModel.resource?.progressTracking,
                        progressTracking != .none
                     {
-                        Text(AppStyle.Resource.ReadButton.textSelectedDocument(selectedDocumentTitle))
+                        Text(AppStyle.Resource.ReadButton.textSelectedDocument(selectedDocumentTitle, color: ink))
                             .lineLimit(1)
                             .layoutPriority(1)
                     }
@@ -404,11 +447,11 @@ struct ResourceView: View {
                 .padding(.vertical, AppStyle.Resource.ReadButton.verticalPadding)
             }
             
-            Divider()
-                .overlay(Color(hex: resource.primaryColor))
-            
             if !downloadDisabled {
-                downloadButton(resource: resource)
+                Divider()
+                    .overlay(resource.covers.splash == nil ? Color(hex: resource.primaryColor) : ink.opacity(lightGlass ? 0.25 : 0.55))
+
+                downloadButton(resource: resource, cloud: ink, symbol: lightGlass ? .white : Color(hex: resource.primaryColorDark))
                     .padding(.vertical, AppStyle.Resource.ReadButton.verticalPadding)
                     .padding(.horizontal, 10)
             }
@@ -417,15 +460,24 @@ struct ResourceView: View {
         .shadow(radius: AppStyle.Resource.ReadButton.shadowRadius)
         .layoutPriority(3)
         .buttonStyle(.plain)
-        .background(Color(hex: resource.primaryColorDark))
-        .clipShape(
-            RoundedCorner(radius: 25, corners: [.allCorners])
-        )
+        .background {
+            if #available(iOS 26.0, *), lightGlass {
+                Color.clear
+                    .glassEffect(.regular.tint(.white.opacity(0.25)).interactive(), in: Capsule())
+                    .environment(\.colorScheme, .light)
+            } else {
+                Capsule().fill(Color(hex: resource.primaryColorDark))
+                if resource.covers.splash != nil {
+                    Capsule().fill(.black.opacity(0.35))
+                    Capsule().strokeBorder(.white.opacity(0.8), lineWidth: 1)
+                }
+            }
+        }
         .frame(maxHeight: 40)
     }
     
     @ViewBuilder
-    func downloadButton(resource: Resource) -> some View {
+    func downloadButton(resource: Resource, cloud: Color, symbol: Color) -> some View {
         Button {
             guard let item = downloadManager.downloadItems[resource.id] else {
                 downloadManager.download(resourceId: resource.id, resourceIndex: resource.index)
@@ -451,19 +503,19 @@ struct ResourceView: View {
 
                 ZStack {
                     Image(systemName: "cloud.fill")
-                        .foregroundColor(.white)
+                        .foregroundColor(cloud)
 
                     Group {
                         if status == .downloading {
-                            SpinningIcon(foregroundColor: Color(hex: resource.primaryColorDark))
+                            SpinningIcon(foregroundColor: symbol)
                         } else if isCompleted {
                             Image(systemName: "checkmark")
                                 .font(.system(size: 7, weight: .semibold))
-                                .foregroundColor(Color(hex: resource.primaryColorDark))
+                                .foregroundColor(symbol)
                         } else {
                             Image(systemName: "arrow.down")
                                 .font(.system(size: 8, weight: .semibold))
-                                .foregroundColor(Color(hex: resource.primaryColorDark))
+                                .foregroundColor(symbol)
                         }
                     }
                     .transition(.opacity)
@@ -511,12 +563,37 @@ struct ResourceView: View {
     @ToolbarContentBuilder
     func toolbarView(resource: Resource) -> some ToolbarContent {
         if let shareOptions = resource.share, !(shareOptions.shareCTA == true) || showNavigationBar {
-            ToolbarItem(placement: .navigationBarTrailing) {
+            ToolbarItem(placement: .primaryAction) {
                 shareButton(resource: resource, shareOptions: shareOptions)
+                    .accessibilityLabel(Text("Share".localized()))
             }
+            .preferVerticalBar()
         }
     }
     
+    @ViewBuilder
+    private func shareIcon(resource: Resource, cta: Bool) -> some View {
+        if #available(iOS 26, *), !cta {
+            Image(systemName: "square.and.arrow.up")
+        } else {
+            Image(systemName:
+                    cta || !showNavigationBar ? "square.and.arrow.up.circle.fill" : "square.and.arrow.up"
+                )
+                .renderingMode(.original)
+                .if (!cta && !showNavigationBar) { view in
+                    view.resizable().frame(width: 30, height: 30)
+                }
+                .if (cta) { view in
+                    view.font(.title)
+                }
+                .fontWeight(.medium)
+                .foregroundColor(showNavigationBar ? colorScheme == .dark ? .white : .black : Color(hex: resource.primaryColorDark))
+                .aspectRatio(contentMode: .fit)
+                .id(showNavigationBar)
+                .transition(.opacity.animation(.easeInOut))
+        }
+    }
+
     @ViewBuilder
     func shareButton(resource: Resource, shareOptions: ShareOptions, cta: Bool = false) -> some View {
         // TODO: when personalization implemented add as a check:
@@ -527,22 +604,8 @@ struct ResourceView: View {
            shareLink.links.count == 1,
            let shareURL = shareLink.links.first?.src
         {
-            ShareLink(item: shareURL){
-                Image(systemName:
-                        cta || !showNavigationBar ? "square.and.arrow.up.circle.fill" : "square.and.arrow.up"
-                    )
-                    .renderingMode(.original)
-                    .if (!cta && !showNavigationBar) { view in
-                        view.resizable().frame(width: 30, height: 30)
-                    }
-                    .if (cta) { view in
-                        view.font(.title)
-                    }
-                    .fontWeight(.medium)
-                    .foregroundColor(showNavigationBar ? colorScheme == .dark ? .white : .black : Color(hex: resource.primaryColorDark))
-                    .aspectRatio(contentMode: .fit)
-                    .id(showNavigationBar)
-                    .transition(.opacity.animation(.easeInOut))
+            ShareLink(item: shareURL) {
+                shareIcon(resource: resource, cta: cta)
             }
             .buttonStyle(.plain)
         } else {
@@ -550,22 +613,7 @@ struct ResourceView: View {
                 let shareManager = ShareDialogManager(shareOptions: shareOptions)
                 shareManager.showShareDialog(resource: resource)
             } label: {
-                Image(systemName:
-                        cta || !showNavigationBar ? "square.and.arrow.up.circle.fill" : "square.and.arrow.up"
-                    )
-                    .renderingMode(.original)
-                    
-                    .if (!cta && !showNavigationBar) { view in
-                        view.resizable().frame(width: 30, height: 30)
-                    }
-                    .if (cta) { view in
-                        view.font(.title)
-                    }
-                    .fontWeight(.medium)
-                    .foregroundColor(showNavigationBar ? colorScheme == .dark ? .white : .black : Color(hex: resource.primaryColorDark))
-                    .aspectRatio(contentMode: .fit)
-                    .id(showNavigationBar)
-                    .transition(.opacity.animation(.easeInOut))
+                shareIcon(resource: resource, cta: cta)
             }
             .buttonStyle(.plain)
         }
@@ -606,3 +654,30 @@ struct ResourceView_Previews: PreviewProvider {
     }
 }
 
+
+extension ToolbarContent {
+    @ToolbarContentBuilder
+    func preferVerticalBar() -> some ToolbarContent {
+        #if compiler(>=6.4)
+        if #available(iOS 27.1, *) {
+            self.axisBehavior(.verticalPreferred)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+}
+
+private struct ArtworkScrollClipping: ViewModifier {
+    let enabled: Bool
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 17, *) {
+            content.scrollClipDisabled(enabled)
+        } else {
+            content
+        }
+    }
+}
