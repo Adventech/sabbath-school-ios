@@ -455,14 +455,14 @@ struct ResourceView: View {
         .layoutPriority(3)
         .buttonStyle(.plain)
         .background {
-            Color(hex: resource.primaryColorDark)
-                .overlay(Color.black.opacity(resource.covers.splash == nil ? 0 : 0.35))
-        }
-        .clipShape(Capsule())
-        .overlay {
-            if resource.covers.splash != nil {
-                Capsule().strokeBorder(.white.opacity(0.8), lineWidth: 1)
-                    .allowsHitTesting(false)
+            if #available(iOS 26.0, *), resource.covers.splash != nil {
+                Color.clear.glassEffect(.regular.tint(.black.opacity(0.45)).interactive(), in: Capsule())
+            } else {
+                Capsule().fill(Color(hex: resource.primaryColorDark))
+                if resource.covers.splash != nil {
+                    Capsule().fill(.black.opacity(0.35))
+                    Capsule().strokeBorder(.white.opacity(0.8), lineWidth: 1)
+                }
             }
         }
         .frame(maxHeight: 40)
