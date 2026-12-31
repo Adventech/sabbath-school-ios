@@ -60,24 +60,29 @@ struct DocumentView: View {
         Button(action: {
             self.presentationMode.wrappedValue.dismiss()
         }) {
-            Image(systemName:
-                    documentViewOperator.shouldShowCovers() && !documentViewOperator.shouldShowNavigationBar
-                    ? "arrow.backward.circle.fill"
-                    : "arrow.backward")
-            
-            .if (documentViewOperator.shouldShowCovers() && !documentViewOperator.shouldShowNavigationBar) { view in
-                view.resizable().frame(width: 30, height: 30)
-                    
+            if #available(iOS 26.0, *) {
+                Image(systemName: "chevron.backward")
+                    .imageScale(.medium)
+            } else {
+                Image(systemName:
+                        documentViewOperator.shouldShowCovers() && !documentViewOperator.shouldShowNavigationBar
+                        ? "arrow.backward.circle.fill"
+                        : "arrow.backward")
+
+                .if (documentViewOperator.shouldShowCovers() && !documentViewOperator.shouldShowNavigationBar) { view in
+                    view.resizable().frame(width: 30, height: 30)
+
+                }
+                .symbolRenderingMode(documentViewOperator.shouldShowCovers() && !documentViewOperator.shouldShowNavigationBar ? .multicolor : .monochrome)
+                .foregroundColor(documentViewOperator.shouldShowNavigationBar
+                                 ? themeManager.getToolbarColor()
+                                 : (documentViewOperator.shouldShowCovers()
+                                    ? .black.opacity(0.4)
+                                    : themeManager.getTextColor()))
+                .aspectRatio(contentMode: .fit)
+                .id(documentViewOperator.shouldShowNavigationBar)
+                .transition(.opacity.animation(.easeInOut))
             }
-            .symbolRenderingMode(documentViewOperator.shouldShowCovers() && !documentViewOperator.shouldShowNavigationBar ? .multicolor : .monochrome)
-            .foregroundColor(documentViewOperator.shouldShowNavigationBar
-                             ? themeManager.getToolbarColor()
-                             : (documentViewOperator.shouldShowCovers()
-                                ? .black.opacity(0.4)
-                                : themeManager.getTextColor()))
-            .aspectRatio(contentMode: .fit)
-            .id(documentViewOperator.shouldShowNavigationBar)
-            .transition(.opacity.animation(.easeInOut))
         }
     }
 
@@ -103,6 +108,7 @@ struct DocumentView: View {
                 miniPlayerView(width: width)
                 miniHiddenSegment(width: width)
             }
+            .modifier(FloatingControlGroup())
             .padding(.vertical, 20)
             .padding(.horizontal, margin)
         }
