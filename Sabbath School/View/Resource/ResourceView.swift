@@ -80,22 +80,17 @@ struct ResourceView: View {
         let tint = UIColor(color).cgColor.converted(to: CGColorSpaceCreateDeviceGray(), intent: .defaultIntent, options: nil)
         let lightTitle = (tint?.components?.first ?? 1) > 0.5
 
-        // Anchor the fade to the text so it follows wrapped and translated titles.
-        return Color(hex: resource.primaryColor)
-            .overlay(lightTitle ? Color.black.opacity(0.40) : Color.white.opacity(0.8))
+        return Color(hex: resource.primaryColorDark)
+            .overlay(lightTitle ? Color.black.opacity(0.25) : Color.white.opacity(0.85))
             .mask {
                 LinearGradient(stops: [
-                    .init(color: .clear, location: 0),
-                    .init(color: .black.opacity(0.22), location: 0.22),
-                    .init(color: .black.opacity(0.88), location: 0.48),
-                    .init(color: .black.opacity(0.88), location: 0.63),
-                    .init(color: .black.opacity(0.24), location: 0.88),
-                    .init(color: .clear, location: 1)
+                    .init(color: .black.opacity(0.03), location: 0),
+                    .init(color: .black.opacity(0.18), location: 0.2),
+                    .init(color: .black.opacity(0.68), location: 0.48),
+                    .init(color: .black.opacity(0.72), location: 0.61),
+                    .init(color: .black.opacity(0.40), location: 1)
                 ], startPoint: .top, endPoint: .bottom)
             }
-            .padding(.top, -150)
-            .padding(.bottom, -105)
-            .padding(.horizontal, -AppStyle.Resource.Spacing.paddingForSplashHeader)
             .padding(artworkExpansion)
             .allowsHitTesting(false)
     }
@@ -176,6 +171,8 @@ struct ResourceView: View {
                                     height: AppStyle.Resource.Splash.gradientBlurHeight
                                 )
                                 .padding(artworkExpansion)
+
+                                titleBackdrop(resource)
                             }
                             
                             AdaptiveStack(
@@ -207,26 +204,19 @@ struct ResourceView: View {
                                     alignment: headerFrameAlignment.horizontal,
                                     spacing: AppStyle.Resource.Spacing.betweenTitleSubtitleReadButonDescription
                                 ) {
-                                    VStack(spacing: AppStyle.Resource.Spacing.betweenTitleSubtitleReadButonDescription) {
-                                        Text(AppStyle.Resource.Title.text(resource.markdownTitle ?? resource.title, resource.style))
-                                            .lineLimit(AppStyle.Resource.Title.lineLimit)
+                                    Text(AppStyle.Resource.Title.text(resource.markdownTitle ?? resource.title, resource.style))
+                                        .lineLimit(AppStyle.Resource.Title.lineLimit)
+                                        .multilineTextAlignment(headerTextAlignment)
+                                        .frame(width: headerFrameWidth, alignment: headerFrameAlignment)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .baselineOffset(-5)
+
+                                    if let subtitle = resource.subtitle {
+                                        Text(AppStyle.Resource.Subtitle.text(resource.markdownSubtitle ?? subtitle, resource.style))
+                                            .lineLimit(AppStyle.Resource.Subtitle.lineLimit)
                                             .multilineTextAlignment(headerTextAlignment)
                                             .frame(width: headerFrameWidth, alignment: headerFrameAlignment)
                                             .fixedSize(horizontal: false, vertical: true)
-                                            .baselineOffset(-5)
-
-                                        if let subtitle = resource.subtitle {
-                                            Text(AppStyle.Resource.Subtitle.text(resource.markdownSubtitle ?? subtitle, resource.style))
-                                                .lineLimit(AppStyle.Resource.Subtitle.lineLimit)
-                                                .multilineTextAlignment(headerTextAlignment)
-                                                .frame(width: headerFrameWidth, alignment: headerFrameAlignment)
-                                                .fixedSize(horizontal: false, vertical: true)
-                                        }
-                                    }
-                                    .background {
-                                        if resource.covers.splash != nil {
-                                            titleBackdrop(resource)
-                                        }
                                     }
 
                                     HStack {
