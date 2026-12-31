@@ -441,10 +441,10 @@ struct ResourceView: View {
                 .padding(.vertical, AppStyle.Resource.ReadButton.verticalPadding)
             }
             
-            Divider()
-                .overlay(Color(hex: resource.primaryColor))
-            
             if !downloadDisabled {
+                Divider()
+                    .overlay(resource.covers.splash == nil ? Color(hex: resource.primaryColor) : .white.opacity(0.55))
+
                 downloadButton(resource: resource)
                     .padding(.vertical, AppStyle.Resource.ReadButton.verticalPadding)
                     .padding(.horizontal, 10)
@@ -454,10 +454,17 @@ struct ResourceView: View {
         .shadow(radius: AppStyle.Resource.ReadButton.shadowRadius)
         .layoutPriority(3)
         .buttonStyle(.plain)
-        .background(Color(hex: resource.primaryColorDark))
-        .clipShape(
-            RoundedCorner(radius: 25, corners: [.allCorners])
-        )
+        .background {
+            Color(hex: resource.primaryColorDark)
+                .overlay(Color.black.opacity(resource.covers.splash == nil ? 0 : 0.35))
+        }
+        .clipShape(Capsule())
+        .overlay {
+            if resource.covers.splash != nil {
+                Capsule().strokeBorder(.white.opacity(0.8), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+        }
         .frame(maxHeight: 40)
     }
     
